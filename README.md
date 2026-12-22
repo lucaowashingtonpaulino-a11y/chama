@@ -1,5 +1,7 @@
 # 🔥 Chama — sua ofensiva para parar de fumar (e outros vícios)
 
+**📲 Instale no celular:** https://lucaowashingtonpaulino-a11y.github.io/chama/ · [Como instalar (PDF)](Como-instalar-o-Chama.pdf)
+
 App **gratuito e de código aberto** para acompanhar a jornada de parar de fumar, no estilo da ofensiva do Duolingo: um foguinho que cresce e muda de cor a cada dia, e um mascote que torce por você, sem bronca nem julgamento.
 
 - ➕ Vários vícios ao mesmo tempo: cada um com a sua ofensiva, troca rápida no topo da tela inicial e uma **ofensiva geral** (dias seguidos sem nenhum deles)
