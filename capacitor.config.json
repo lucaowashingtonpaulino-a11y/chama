@@ -1,0 +1,8 @@
+{
+  "appId": "org.chama.app",
+  "appName": "Chama",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": { "iconColor": "#FF7A1A" }
+  }
+}

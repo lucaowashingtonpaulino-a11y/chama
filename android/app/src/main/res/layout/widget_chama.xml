@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <FrameLayout android:layout_width="40dp" android:layout_height="48dp">
+        <ImageView android:id="@+id/flame_outer" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/ic_flame_outer" android:contentDescription="@null" />
+        <ImageView android:id="@+id/flame_inner" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/ic_flame_inner" android:contentDescription="@null" />
+    </FrameLayout>
+
+    <TextView android:id="@+id/days" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="0" android:textColor="#1D1D1F" android:textSize="34sp" android:textStyle="bold" />
+    <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:gravity="center" android:text="dias sem fumar" android:textColor="#1D1D1F" android:textSize="13sp" />
+    <TextView android:id="@+id/stage" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="" android:textColor="#6E6E73" android:textSize="11sp" />
+    <TextView android:id="@+id/next" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:gravity="center" android:text="" android:textColor="#FF7A1A" android:textSize="11sp" />
+    <TextView android:id="@+id/money" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="" android:textColor="#248A3D" android:textSize="11sp" />
+</LinearLayout>

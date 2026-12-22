@@ -1,0 +1,22 @@
+{
+  "name": "chama",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chama — app gratuito para parar de fumar e outros vícios",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test.js",
+    "build": "node build.js",
+    "android": "node build.js && npx cap sync android && npx cap open android",
+    "ios": "node build.js && npx cap sync ios && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

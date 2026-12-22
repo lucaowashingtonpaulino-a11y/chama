@@ -1,0 +1,641 @@
+// Interface. Estado em localStorage (só no aparelho). Telas = funções que devolvem HTML.
+const KEY = 'chama-v1';
+const $ = (q) => document.querySelector(q);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const toLocalInput = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return { ...L.defaultState(), ...s }; } catch (e) { /* dado corrompido: começa do zero */ }
+  return L.defaultState();
+}
+let S = load();
+let tab = 'home', calOffset = 0, line = null;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não consegui salvar neste navegador (armazenamento bloqueado).'); } afterSave(); };
+const M = () => L.mod(S);
+const name = () => esc(S.mascot.name || 'Faísca');
+
+function toast(msg, ms = 3500) {
+  const t = $('#toast'); t.innerHTML = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), ms);
+}
+function confetti() {
+  for (let i = 0; i < 14; i++) {
+    const e = document.createElement('span'); e.className = 'confetti'; e.textContent = pick(['🔥', '✨', '🎉', '💛']);
+    e.style.left = 30 + Math.random() * 40 + '%'; e.style.setProperty('--x', (Math.random() * 240 - 120) + 'px'); e.style.setProperty('--r', (Math.random() * 360) + 'deg');
+    document.body.appendChild(e); setTimeout(() => e.remove(), 1500);
+  }
+}
+function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; m.scrollTop = 0; }
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); }
+// Diálogo próprio: confirm() é bloqueado em alguns navegadores/webviews.
+function ask(msg, yes, onYes) {
+  modal(`<div class="center" style="text-align:center"><p>${msg}</p><div class="row"><button class="btn soft" data-act="close">Cancelar</button><button class="btn primary" id="ask-yes">${yes}</button></div></div>`);
+  $('#ask-yes').onclick = () => { closeModal(); onYes(); };
+}
+const loadSample = () => { S = L.sampleState(); save(); closeModal(); tab = 'home'; line = null; render(); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser.'); };
+
+// ---------- Telas ----------
+// Vícios acompanhados: um botão por vício com a sua ofensiva, + "Outro vício", e a ofensiva geral.
+function habitBar(now) {
+  const hs = L.habits(S), all = L.overallStreak(S, now);
+  const pill = (h, i) => { const m = L.mod({ ...S, ...h }), d = L.streakDays(h, now);
+    return `<button class="hb ${i ? '' : 'on'}" ${i ? `data-act="habit" data-i="${i - 1}"` : 'aria-current="true"'}><i style="background:rgb(${L.flameLook(d).cols[2]})"></i>${m.icon} ${esc(m.name)} · <b>${d}d</b></button>`; };
+  return `<div class="habits">${hs.map(pill).join('')}<button class="hb add" data-act="addhabit">＋ Outro vício</button></div>
+  ${hs.length > 1 ? `<p class="overall">🔥 Ofensiva geral: <b>${all} ${all === 1 ? 'dia' : 'dias'}</b> sem nenhum dos ${hs.length} vícios</p>` : ''}`;
+}
+
+function homeView() {
+  const now = Date.now(), d = L.streakDays(S, now), mood = L.mascotMood(S, now), st = L.flameStage(d);
+  line = line || pick(MASCOT_LINES[mood]);
+  const g = L.nextGoal(d), sv = L.savings(S, now), ms = L.milestones(S, now);
+  const last = [...ms].reverse().find((m) => m.reached), next = ms.find((m) => m.isNext);
+  const checked = S.checkins[L.dayKey(now)];
+  const first = d < 1 ? `<p><b>Hoje é o seu primeiro dia sem ${esc(M().inf)}.</b> Seu corpo já começou a se recuperar — veja abaixo o que já está acontecendo.</p>` : '';
+  return `${habitBar(now)}
+  <section class="hero">
+    <div class="flame-box"><canvas class="flame" id="fire" role="img" aria-label="Foguinho: ${esc(st[1])}. Toque para uma labareda."></canvas></div>
+    <div class="mascot-box"><div class="bubble">${esc(line)}<br><b>— ${name()}</b></div>${mascotSVG(mood, S.mascot.color, S.mascot.acc)}</div>
+  </section>
+  <div class="big"><div class="n">${d}</div><div class="l">${d === 1 ? 'dia' : 'dias'} sem ${esc(M().inf)}</div><span class="stage">🔥 ${st[1]}${d >= 90 ? ' — você está muito forte agora!' : ''}</span></div>
+  <div class="counter" id="counter"></div>
+  ${g ? `<div class="card"><div class="row"><span>Próxima meta: <b>${goalLabel(g.goal)}</b></span><span class="muted" style="text-align:right">faltam ${fmtLeft(g.goal * L.DAY - L.elapsedMs(S, now))}</span></div>
+    <div class="bar"><i style="width:${Math.min(100, ((L.elapsedMs(S, now) / L.DAY - g.prev) / (g.goal - g.prev)) * 100)}%"></i></div></div>`
+    : '<div class="card ok-text">Você passou de 1 ano! 🏆</div>'}
+  <div class="card">
+    ${checked ? `<p class="ok-text">✓ Check-in de hoje feito${checked === 'relapse' ? ' (com recaída registrada — obrigado pela honestidade)' : ''}.</p>
+      ${checked === 'clean' ? `<button class="btn soft small" data-act="relapse">Registrar que ${esc(M().past)} depois</button>` : ''}`
+    : `<h3>${esc(M().q.today || `Você ${M().past} hoje?`)}</h3><div class="row"><button class="btn primary" data-act="clean">${esc(M().no)} 💪</button><button class="btn soft" data-act="relapse">${esc(M().yes)}</button></div>`}
+  </div>
+  <button class="btn fire" data-act="sos">🆘 Estou com vontade agora</button>
+  <div class="tiles" style="margin-top:12px">
+    <div class="tile"><span class="muted">Economizado</span><b>${brl(sv.money)}</b></div>
+    <div class="tile"><span class="muted">${esc(M().unit[0].toUpperCase() + M().unit.slice(1))} evitados</span><b>${sv.avoided.toLocaleString('pt-BR')}</b></div>
+  </div>
+  <div class="card">${first}
+    ${last ? `<h3>✅ ${esc(last.title)}</h3><p>${esc(last.text)}</p>` : ''}
+    ${next ? `<h3>⏳ Próximo marco: ${esc(next.title)} (${next.pct}%)</h3><div class="bar"><i style="width:${next.pct}%"></i></div><p class="muted">${esc(next.text)}</p>` : ''}
+    <button class="btn soft small" data-tab="body">Ver linha do tempo completa</button>
+  </div>
+  <div class="card"><h3>💛 Meu motivo para parar</h3><p>${S.reason ? esc(S.reason) : '<span class="muted">Escreva seu motivo em Ajustes ⚙️ — ele aparece aqui e no SOS.</span>'}</p></div>`;
+}
+
+function bodyView() {
+  const ms = L.milestones(S, Date.now());
+  return `<h2>Seu corpo se recuperando</h2>
+  <p class="muted">Marcos baseados em evidências para <b>${esc(M().name)}</b>. Cada pessoa é diferente: são tendências gerais, não garantias. ${esc(M().help)}</p>
+  <div class="card"><ul class="tl">${ms.map((m) => `
+    <li class="${m.reached ? 'done' : m.isNext ? 'next' : 'future'}"><span class="dot">${m.reached ? '✓' : m.isNext ? '🔥' : ''}</span>
+      <b>${esc(m.title)}</b>${m.isNext ? ` <span class="muted">— ${m.pct}%</span><div class="bar"><i style="width:${m.pct}%"></i></div>` : ''}
+      <div class="${m.reached ? '' : 'muted'}">${esc(m.text)}</div></li>`).join('')}</ul></div>
+  ${sourcesHTML()}`;
+}
+
+function sourcesHTML() {
+  const keys = [...M().sources, ...GENERAL_SOURCES];
+  return `<div class="card"><h3>📚 Fontes</h3><p class="muted">Este app não substitui acompanhamento médico ou psicológico.</p><ul class="muted">${keys.map((k) => `<li><a href="${SOURCES[k][1]}" target="_blank" rel="noopener">${esc(SOURCES[k][0])}</a></li>`).join('')}</ul></div>`;
+}
+
+function triggersView() {
+  const rank = L.triggerRanking(S), max = rank[0] ? rank[0][1] : 1;
+  const plans = L.triggers(S);
+  const order = [...plans].sort((a, b) => (rank.find((r) => r[0] === b[0]) || [0, 0])[1] - (rank.find((r) => r[0] === a[0]) || [0, 0])[1]);
+  return `<h2>Seus gatilhos</h2>
+  <div class="card"><h3>Mais frequentes</h3>${rank.length ? rank.map(([t, n]) => `<div class="rank"><span>${esc(t)}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div><b>${n}</b></div>`).join('')
+    : '<p class="muted">Ainda sem recaídas registradas. Quando houver, o ranking aparece aqui.</p>'}</div>
+  <div class="card"><h3>Ciclo do hábito</h3><p class="muted">Todo hábito tem <b>deixa → rotina → recompensa</b> (Duhigg). O truque não é só resistir: é manter a deixa e a recompensa e <b>trocar a rotina</b>. Pense em cada linha como um plano <b>“se, então”</b>: <i>se</i> aparecer o gatilho, <i>então</i> faço a rotina nova. Decidir antes aumenta muito a chance de agir certo na hora (Gollwitzer).</p>
+    ${order.map(([t, p]) => `<div class="plan"><b>${esc(t)}</b><br>${esc(p)}</div>`).join('')}
+    <p class="muted">Edite gatilhos e planos em Ajustes ⚙️.</p></div>
+  <button class="btn fire" data-act="sos">🆘 Estou com vontade agora</button>`;
+}
+
+function historyView() {
+  const now = Date.now(), base = new Date(now); base.setDate(1); base.setMonth(base.getMonth() + calOffset);
+  const y = base.getFullYear(), mo = base.getMonth(), daysIn = new Date(y, mo + 1, 0).getDate();
+  const cells = Array(base.getDay()).fill('<span></span>');
+  for (let i = 1; i <= daysIn; i++) {
+    const t = new Date(y, mo, i, 12).getTime(), st = L.dayStatus(S, t, now);
+    cells.push(`<span class="d ${st} ${L.dayKey(t) === L.dayKey(now) ? 'today' : ''}" title="${st}">${st === 'clean' ? '🔥' : i}</span>`);
+  }
+  const sv = L.savings(S, now);
+  const rel = [...S.relapses].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return `<h2>Histórico</h2>
+  <div class="card"><div class="row" style="align-items:center"><button class="btn soft small" data-cal="-1" aria-label="Mês anterior">‹</button>
+    <b style="text-align:center">${base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</b><button class="btn soft small" data-cal="1" aria-label="Próximo mês">›</button></div>
+    <div class="cal" style="margin-top:10px">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => `<span class="h">${x}</span>`).join('')}${cells.join('')}</div>
+    <div class="legend"><span><i class="clean"></i>Sem ${esc(M().inf)}</span><span><i class="relapse"></i>Recaída</span><span><i class="missing"></i>Sem check-in</span></div></div>
+  <div class="tiles">
+    <div class="tile"><span class="muted">Ofensiva atual</span><b>${L.streakDays(S, now)} dias</b></div>
+    <div class="tile"><span class="muted">Maior ofensiva</span><b>${L.bestDays(S, now)} dias</b></div>
+    <div class="tile"><span class="muted">Total de dias limpos</span><b>${L.totalCleanDays(S, now)}</b></div>
+    <div class="tile"><span class="muted">Recaídas</span><b>${S.relapses.length}</b></div>
+    <div class="tile"><span class="muted">Economizado</span><b>${brl(sv.money)}</b></div>
+    <div class="tile"><span class="muted">${esc(M().unit)} evitados</span><b>${sv.avoided.toLocaleString('pt-BR')}</b></div>
+  </div>
+  <div class="card"><h3>Linha do tempo das recaídas</h3>${rel.length ? `<ul class="tl">${rel.map((r) => `<li><span class="dot">•</span>
+    <b>${new Date(r.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b> — ${esc(r.trigger)} · ${esc(r.qty)} ${esc(r.unit || M().unit)} · vontade ${esc(r.intensity)}/10
+    ${r.why ? `<div>${esc(r.why)}</div>` : ''}${r.instead ? `<div class="muted">Da próxima vez: ${esc(r.instead)}</div>` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted">Nenhuma recaída registrada.</p>'}</div>`;
+}
+
+function awardsView() {
+  const now = Date.now(), list = L.achievements(S, now);
+  return `<h2>Conquistas</h2>
+  <div class="medals">${list.map((a) => `<div class="medal ${a.ok ? '' : 'lock'}"><span class="ic">${a.icon}</span>${esc(a.name)}</div>`).join('')}</div>
+  <div class="card" style="margin-top:16px"><h3>Seu mascote</h3>
+    <div class="center" style="text-align:center">${mascotSVG(L.mascotMood(S, now), S.mascot.color, S.mascot.acc)}</div>
+    ${namePicker('m-name')}
+    <label>Cor</label><div class="swatches">${MASCOT_COLORS.map((c) => `<button class="sw ${c === S.mascot.color ? 'on' : ''}" style="background:${c}" data-color="${c}" aria-label="Cor ${c}"></button>`).join('')}</div>
+    <label>Acessório</label><div class="acc-grid">${ACCESSORIES.map(([id, n, days]) => {
+      const ok = L.accessoryUnlocked(S, now, id);
+      return `<button class="acc ${S.mascot.acc === id ? 'on' : ''} ${ok ? '' : 'lock'}" data-acc="${id}" ${ok ? '' : 'disabled'} aria-pressed="${S.mascot.acc === id}">${mascotSVG('happy', S.mascot.color, id)}<b>${n}</b>${ok ? '' : `<span>🔒 ${unlockLabel(days)}</span>`}</button>`;
+    }).join('')}</div>
+    <p class="muted">Acessórios trancados abrem conforme seu recorde de ofensiva.</p></div>`;
+}
+
+// Escolha do nome: cartões com o significado de cada opção + campo livre.
+function namePicker(id) {
+  const cur = S.mascot.name || 'Faísca';
+  return `<label for="${id}">Escolha o nome do seu mascote</label>
+  <div class="names">${MASCOT_NAMES.map(([n, why]) => `<button type="button" class="name-opt ${n === cur ? 'on' : ''}" data-name="${n}" data-for="${id}" aria-pressed="${n === cur}"><b>${n}</b><span>${why}</span></button>`).join('')}</div>
+  <input id="${id}" value="${esc(cur)}" maxlength="20" placeholder="Ou escreva outro nome" aria-label="Nome do mascote">
+  <p class="muted">Pode trocar quando quiser em Conquistas. Evitamos nomes como "Fuminho" ou "Brasinha" para não lembrar o cigarro.</p>`;
+}
+
+function settingsView(onboarding) {
+  const trig = L.triggers(S).map(([t, p]) => `${t} | ${p}`).join('\n');
+  return `${onboarding ? `<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, 'none')}<h2 id="hello">Oi! Eu sou ${name()} 🔥</h2>
+    <p>Vou te acompanhar dia a dia. Sem bronca, sem julgamento — nenhum vício é vergonha. Seus dados ficam só neste aparelho.</p></div>` : '<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>'}
+  ${onboarding ? '' : `<p class="label">Aparência</p><div class="seg" role="radiogroup" aria-label="Aparência">${[['claro', '☀️ Claro'], ['escuro', '🌙 Escuro'], ['auto', '⚙️ Automático']].map(([k, t]) => `<button type="button" class="chip ${(S.theme || 'claro') === k ? 'on' : ''}" role="radio" aria-checked="${(S.theme || 'claro') === k}" data-act="theme" data-v="${k}">${t}</button>`).join('')}</div>
+  <p class="muted">Automático segue o modo claro/escuro do celular.</p>`}
+  <form id="settings">
+    <label for="s-mod">Do que você quer se livrar?</label>
+    <select id="s-mod">${Object.entries(MODULES).map(([k, m]) => `<option value="${k}" ${k === S.module ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}</select>
+    <div id="w-custom" ${S.module === 'custom' ? '' : 'hidden'}><label for="s-custom">Qual é o hábito? (ex.: vape, maconha, roer unha)</label><input id="s-custom" maxlength="30" value="${esc(S.customName || '')}" ${S.module === 'custom' ? 'required' : ''}></div>
+    <label for="s-last">Data e hora do último uso (último cigarro)</label><input id="s-last" type="datetime-local" value="${toLocalInput(S.lastUse)}" required>
+    <div class="row"><div><label for="s-upd" id="l-upd">${esc(M().perDayLabel)}</label><input id="s-upd" type="number" min="0" step="0.5" value="${S.unitsPerDay}"></div>
+      <div><label for="s-upp">Unidades por maço</label><input id="s-upp" type="number" min="1" value="${S.unitsPerPack}"></div></div>
+    <label for="s-price" id="l-price">${esc(M().packLabel)}</label><input id="s-price" type="number" min="0" step="0.01" value="${S.packPrice}">
+    <label for="s-reason">Meu motivo para parar</label><textarea id="s-reason" placeholder="Ex.: quero ter fôlego para jogar bola com meus filhos">${esc(S.reason)}</textarea>
+    ${onboarding ? namePicker('s-mname') : `
+    ${notifSettings()}
+    <label for="s-rem">Lembrete diário de check-in</label><input id="s-rem" type="time" value="${S.reminder}">
+    <p class="muted">${LN ? 'As mensagens ficam agendadas e chegam mesmo com o app fechado.' : 'No navegador, as mensagens chegam quando o app está aberto ou foi usado há pouco. Instale a versão de celular para recebê-las com o app fechado.'}</p>
+    <label for="s-trig">Gatilhos e planos — um por linha, no formato <i>gatilho | plano</i></label><textarea id="s-trig" style="min-height:180px">${esc(trig)}</textarea>
+    <button type="button" class="btn soft small" data-act="trigreset">Restaurar gatilhos do módulo</button>`}
+    <button class="btn primary" style="margin-top:16px">${onboarding ? 'Começar minha ofensiva 🔥' : 'Salvar'}</button>
+  </form>
+  ${onboarding ? '<button class="btn soft" style="margin-top:10px" data-act="sample">Só quero ver com dados de exemplo</button>' : `
+  <div class="card"><h3>Backup</h3><p class="muted">Exporte um arquivo JSON para guardar ou levar para outro aparelho.</p>
+    <div class="row"><button class="btn soft small" data-act="export">⬇️ Exportar</button><button class="btn soft small" data-act="copy">📋 Copiar</button><label class="btn soft small" style="margin:0;text-align:center;color:var(--text)">⬆️ Importar<input type="file" accept="application/json" id="import" hidden></label></div></div>
+  <div class="card"><h3>Ajude o Chama</h3>
+    <p class="muted">O Chama é gratuito e feito com carinho. Sua opinião ajuda muito.</p>
+    <p class="label">Como está sendo para você?</p><div class="stars" role="group" aria-label="Avaliar de 1 a 5 estrelas">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-act="rate" data-v="${n}" aria-label="${n} ${n === 1 ? 'estrela' : 'estrelas'}" class="${n <= (S.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn soft small" data-act="bug">🐞 Relatar um problema</button><button type="button" class="btn soft small" data-act="pix">💛 Contribuir com Pix</button></div></div>
+  ${S.others?.length ? `<div class="card"><h3>Vício atual: ${esc(M().name)}</h3><p class="muted">Os ajustes acima valem só para ele. Troque de vício no topo da tela inicial.</p><button class="btn soft small" data-act="rmhabit">Parar de acompanhar ${esc(M().name)}</button></div>` : ''}
+  <div class="card"><h3>Dados</h3><div class="row"><button class="btn soft small" data-act="sample">Carregar exemplo</button><button class="btn soft small" data-act="reset">Apagar tudo</button></div></div>
+  ${sourcesHTML()}
+  <p class="muted" style="text-align:center">Chama — gratuito e de código aberto (MIT).</p>`}`;
+}
+
+// ---------- Fluxos ----------
+// Assistente: uma pergunta por tela, com barra de progresso e Voltar/Próximo.
+function wizShell(id, done, steps) {
+  return `<form id="${id}" data-done="${done}" novalidate>
+    <div class="wiz-top"><span class="wiz-count muted"></span><div class="bar"><i></i></div></div>
+    ${steps.map((x) => `<div class="step" ${x.includes('id="q-price"') && !M().q.price ? 'data-skip="1"' : ''}>${x}</div>`).join('')}
+    <div class="row wiz-nav"><button type="button" class="btn soft" data-wiz="back"></button><button type="button" class="btn primary" data-wiz="next"></button></div>
+  </form>`;
+}
+function wizard(form, canCancel = true) {
+  const steps = [...form.querySelectorAll('.step')], back = form.querySelector('[data-wiz=back]'), next = form.querySelector('[data-wiz=next]');
+  let i = 0;
+  const show = () => {
+    steps.forEach((x, k) => (x.hidden = k !== i));
+
+    const vis = steps.filter((x) => x.dataset.skip !== '1');
+    form.querySelector('.wiz-count').textContent = `${vis.indexOf(steps[i]) + 1} de ${vis.length}`;
+    form.querySelector('.wiz-top i').style.width = ((vis.indexOf(steps[i]) + 1) / vis.length) * 100 + '%';
+    back.textContent = i ? 'Voltar' : 'Cancelar'; back.hidden = !i && !canCancel;
+    next.textContent = last() ? form.dataset.done : 'Próximo';
+    $('#modal').scrollTop = 0;
+  };
+  // Passos marcados com data-skip (ex.: preço em módulos sem gasto) são pulados.
+  const move = (d) => { let j = i + d; while (steps[j] && steps[j].dataset.skip === '1') j += d; return j; };
+  const last = () => move(1) >= steps.length;
+  back.onclick = () => (i ? ((i = Math.max(0, move(-1))), show()) : closeModal());
+  form.go = next.onclick = () => {
+    const bad = [...steps[i].querySelectorAll('input,select,textarea')].find((x) => !x.checkValidity());
+    if (bad) return bad.reportValidity();
+    if (!last()) { i = move(1); show(); } else form.requestSubmit();
+  };
+  form.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); form.go(); } };
+  show();
+}
+
+function relapseForm() {
+  const trig = L.triggers(S), opts = L.qtyOptions(S);
+  const def = opts.find((o) => o[3] === 1) || opts[0];
+  modal(wizShell('relapse', 'Registrar', [
+    `<div class="center" style="text-align:center">${mascotSVG('worried', S.mascot.color, S.mascot.acc)}<p><b>Obrigado por me contar.</b> Ser honesto é o que faz você aprender.</p></div>
+     <h2 class="q">${esc(M().q.qty)}</h2>
+     ${opts.length > 1 ? `<div class="chips" id="r-unit">${opts.map((o) => `<button type="button" class="chip ${o === def ? 'on' : ''}" data-u="${o[0]}">${o[1]}</button>`).join('')}</div>` : ''}
+     <div class="stepper"><button type="button" class="btn soft" data-step="-1" aria-label="Menos">−</button><input id="r-qty" type="number" inputmode="decimal" min="0" step="1" value="1" aria-label="Quantidade"><button type="button" class="btn soft" data-step="1" aria-label="Mais">+</button></div>
+     <p class="center muted" id="r-unitlbl" style="text-align:center">${def[2]}</p>`,
+    `<h2 class="q">Que horas foi?</h2><input id="r-at" type="datetime-local" value="${toLocalInput(Date.now())}" max="${toLocalInput(Date.now())}" required>
+     <p class="muted">Se foi agora, é só seguir.</p>`,
+    `<h2 class="q">O que te levou a isso?</h2><div class="chips" id="r-trig">${trig.map(([t]) => `<button type="button" class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`,
+    `<h2 class="q">Quão forte era a vontade?</h2><div class="intensity"><b id="r-intv">5</b><span class="muted">de 10</span></div>
+     <input id="r-int" type="range" min="1" max="10" value="5" aria-label="Intensidade da vontade"><div class="row muted" style="font-size:.85rem"><span>Fraquinha</span><span style="text-align:right">Fortíssima</span></div>`,
+    `<h2 class="q">O que aconteceu?</h2><textarea id="r-why" placeholder="Conte com suas palavras. Pode pular se quiser."></textarea>`,
+    `<h2 class="q">O que você poderia ter feito no lugar?</h2><div class="card" id="r-idea" hidden></div><textarea id="r-inst" placeholder="Ex.: sair por 5 minutos e beber água gelada"></textarea>`,
+  ]));
+  const form = $('#relapse');
+  wizard(form);
+  const unit = () => opts.find((o) => o[0] === ($('#r-unit .on')?.dataset.u || def[0]));
+  const trigger = () => $('#r-trig .on')?.dataset.t || 'Outro';
+  $('#r-int').oninput = (e) => ($('#r-intv').textContent = e.target.value);
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.step) $('#r-qty').value = Math.max(0, (+$('#r-qty').value || 0) + +b.dataset.step);
+    if (b.dataset.u) { $('#r-unit .on')?.classList.remove('on'); b.classList.add('on'); $('#r-unitlbl').textContent = unit()[2]; if (b.dataset.u === 'trago') $('#r-qty').value = 3; }
+    if (b.dataset.t) {
+      $('#r-trig .on')?.classList.remove('on'); b.classList.add('on');
+      const plan = (trig.find((t) => t[0] === b.dataset.t) || [])[1];
+      $('#r-idea').hidden = !plan;
+      if (plan) $('#r-idea').innerHTML = `<p class="muted">Ideia para "${esc(b.dataset.t)}":</p><p>${esc(plan)}</p><button type="button" class="btn soft small" id="r-use">Usar essa ideia</button>`;
+      setTimeout(form.go, 250);
+    }
+    if (b.id === 'r-use') $('#r-inst').value = (trig.find((t) => t[0] === trigger()) || [])[1] || '';
+  });
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const at = Math.min(Date.now(), new Date($('#r-at').value).getTime() || Date.now());
+    const bestBefore = L.bestDays(S, Date.now()), u = unit(), qty = +$('#r-qty').value || 0, t = trigger();
+    L.recordRelapse(S, { at: new Date(at).toISOString(), qty, unit: u[2], eq: qty * u[3], trigger: t, why: $('#r-why').value.trim(), intensity: +$('#r-int').value, instead: $('#r-inst').value.trim() });
+    save(); line = pick(MASCOT_LINES.worried);
+    modal(`<div class="center" style="text-align:center">${mascotSVG('worried', S.mascot.color, S.mascot.acc)}
+      <h2>Recaída não apaga seu progresso</h2>
+      <p>Você já tem <b>${L.totalCleanDays(S, Date.now())} dias limpos</b> no total e economizou <b>${brl(L.savings(S, Date.now()).money)}</b>.</p>
+      <p>Seu recorde é de <b>${bestBefore} dias</b>, e ele continua seu. A nova ofensiva começa agora mesmo.</p>
+      <button class="btn primary" data-act="close">Recomeçar agora 🔥</button></div>`);
+    render();
+  };
+}
+
+let sosTimer;
+function sos(seconds = 300) {
+  const top = L.triggerRanking(S).slice(0, 3).map(([t]) => L.triggers(S).find((x) => x[0] === t)).filter(Boolean);
+  const end = Date.now() + seconds * 1000;
+  modal(`<div class="center" style="text-align:center">${mascotSVG('sos', S.mascot.color, S.mascot.acc)}
+    <div class="bubble">${esc(pick(MASCOT_LINES.sos))} <b>— ${name()}</b></div>
+    <div class="timer" id="sos-t">5:00</div><p class="muted">A vontade costuma durar poucos minutos. Ela sobe, atinge o pico e passa.</p>
+    <div class="breath" id="sos-b">Inspire</div><p class="muted">Inspire 4s · solte 6s</p></div>
+    ${S.reason ? `<div class="card"><h3>💛 Seu motivo</h3><p>${esc(S.reason)}</p></div>` : ''}
+    ${top.length ? `<div class="card"><h3>Seus gatilhos principais</h3>${top.map(([t, p]) => `<div class="plan"><b>${esc(t)}</b><br>${esc(p)}</div>`).join('')}</div>` : ''}
+    <div class="card muted">Também ajuda: beber água gelada, escovar os dentes, sair do lugar, ligar para alguém. Se estiver muito difícil emocionalmente, o CVV atende 24h no <a href="tel:188">188</a>.</div>
+    <div class="row"><button class="btn soft" data-act="sos-end">A vontade já passou</button></div>`);
+  const tick = () => {
+    const left = Math.max(0, end - Date.now()), s = Math.ceil(left / 1000);
+    const t = $('#sos-t'); if (!t) return clearInterval(sosTimer);
+    t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('#sos-b').textContent = ((Date.now() / 1000) % 10) < 4 ? 'Inspire' : 'Solte';
+    if (!left) { clearInterval(sosTimer); sosEnd(); }
+  };
+  clearInterval(sosTimer); sosTimer = setInterval(tick, 250); tick();
+}
+function sosEnd() {
+  clearInterval(sosTimer);
+  modal(`<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, S.mascot.acc)}<h2>A vontade passou?</h2>
+    <div class="row"><button class="btn primary" data-act="sos-won">Passou! 💪</button><button class="btn soft" data-act="sos-more">Ainda não</button></div></div>`);
+}
+
+// ---------- Notificações ----------
+// No navegador (PWA) só dá para notificar com o app aberto ou recente. No app instalado
+// (Capacitor) as notificações são agendadas para os próximos 7 dias e chegam com o app fechado.
+const Cap = window.Capacitor?.isNativePlatform?.() ? window.Capacitor : null;
+const LN = Cap?.Plugins?.LocalNotifications;
+const Widget = Cap?.registerPlugin ? Cap.registerPlugin('ChamaWidget') : null;
+
+async function notify(title, body, url = '') {
+  if (LN || !S.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const opts = { body, icon: 'icon.svg', data: { url } };
+  reg ? reg.showNotification(title, opts) : new Notification(title, opts);
+}
+function checkNotifications() {
+  const now = Date.now(), today = L.dayKey(now);
+  for (const m of L.milestones(S, now)) {
+    const k = `m:${S.lastUse}:${m.h}`;
+    if (m.reached && !S.notified[k] && L.elapsedMs(S, now) - m.h * 36e5 < L.DAY) {
+      S.notified[k] = 1; save();
+      toast(`🎉 <b>${esc(m.title)}!</b> ${esc(m.text)}`, 7000);
+      notify(`${S.mascot.name}: ${m.title} sem ${M().inf}! 🔥`, m.text);
+    }
+  }
+  const [hh, mm] = (S.reminder || '20:00').split(':').map(Number), d = new Date(now);
+  if (!S.checkins[today] && S.notified.rem !== today && d.getHours() * 60 + d.getMinutes() >= hh * 60 + mm) {
+    S.notified.rem = today; save();
+    const n = L.milestones(S, now).find((x) => x.isNext);
+    notify(`${S.mascot.name}: ${L.streakDays(S, now)} dias de ofensiva! Bora fazer o check-in?`, `${pick(MASCOT_LINES[L.mascotMood(S, now)])}${n ? ` Próximo marco: ${n.title} (${n.pct}%).` : ''}`);
+  }
+  // Incentivo: entrega só o último horário que passou (até 3h atrás), para não acumular mensagens.
+  const t = L.notifSlots(S, now - 3 * 36e5, now).pop();
+  if (t && t > (S.notified.inc || 0)) {
+    S.notified.inc = t; save();
+    const msg = L.notifMessage(S, t);
+    notify(msg.title, msg.body, msg.kind === 'vontade' ? '#sos' : '');
+  }
+  if (L.checkinStreak(S, now) >= 7) S.notified.ci7 = 1;
+}
+
+async function scheduleNative() {
+  if (!LN) return;
+  try {
+    const pend = await LN.getPending();
+    if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map((n) => ({ id: n.id })) });
+    if (!S.notify || !S.onboarded) return;
+    const now = Date.now(), end = now + 7 * L.DAY, items = L.notifSlots(S, now, end).map((t) => ({ t, ...L.notifMessage(S, t) }));
+    const [hh, mm] = (S.reminder || '20:00').split(':').map(Number);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(now + i * L.DAY); d.setHours(hh, mm, 0, 0);
+      if (d.getTime() > now && !(i === 0 && S.checkins[L.dayKey(now)])) items.push({ t: d.getTime(), title: `${S.mascot.name} 🔥`, body: `${L.streakDays(S, d.getTime())} dias de ofensiva! Bora fazer o check-in?` });
+    }
+    for (const m of L.milestones(S, now)) {
+      const t = Date.parse(S.lastUse) + m.h * 36e5;
+      if (!m.reached && t < end) items.push({ t, title: `${m.title} sem ${M().inf}! 🎉`, body: m.text });
+    }
+    items.sort((a, b) => a.t - b.t);
+    // iOS aceita no máximo 64 notificações pendentes.
+    await LN.schedule({ notifications: items.slice(0, 60).map((x, i) => ({ id: i + 1, title: x.title, body: x.body, schedule: { at: new Date(x.t), allowWhileIdle: true }, extra: { url: x.kind === 'vontade' ? '#sos' : '' } })) });
+  } catch (e) { console.warn('Chama: falha ao agendar notificações', e); }
+}
+
+// Resumo para os widgets da tela inicial. O widget calcula os dias sozinho a partir de `start`.
+function pushWidget() {
+  if (!Widget) return;
+  const cost = S.unitsPerPack > 0 ? S.packPrice / S.unitsPerPack : 0;
+  const used = S.relapses.reduce((a, r) => a + (+(r.eq ?? r.qty) || 0), 0);
+  Widget.update({ data: JSON.stringify({
+    start: Date.parse(S.lastUse), startedAt: Date.parse(S.startedAt), inf: M().inf, mascot: S.mascot.name || 'Faísca',
+    perDay: S.unitsPerDay * cost, used: used * cost,
+    stages: FLAME_STAGES.map(([d, label, [, inner, outer]]) => [d, label, outer, inner]), goals: GOALS,
+  }) }).catch(() => {});
+}
+let nativeTimer;
+const afterSave = () => { clearTimeout(nativeTimer); nativeTimer = setTimeout(() => { scheduleNative(); pushWidget(); }, 1500); };
+
+function notifSettings() {
+  return `<label for="s-plan">Mensagens de incentivo</label>
+  <select id="s-plan">${Object.entries(NOTIF_PLANS).map(([k, p]) => `<option value="${k}" ${k === (S.notifPlan || 'equilibrado') ? 'selected' : ''}>${p.name}</option>`).join('')}</select>
+  <p class="muted" id="s-plan-desc">${esc((NOTIF_PLANS[S.notifPlan] || NOTIF_PLANS.equilibrado).desc)}</p>
+  <div class="row"><button type="button" class="btn soft small" data-act="perm">${S.notify ? '🔔 Notificações ativas' : '🔔 Ativar notificações'}</button><button type="button" class="btn soft small" data-act="ntest">Testar</button></div>`;
+}
+
+// ---------- Helpers de texto ----------
+const unlockLabel = (d) => (d >= 365 ? `${d / 365} ${d >= 730 ? 'anos' : 'ano'}` : `${d} ${d === 1 ? 'dia' : 'dias'}`);
+const goalLabel = (g) => ({ 180: '6 meses', 365: '1 ano' }[g] || `${g} ${g === 1 ? 'dia' : 'dias'}`);
+function fmtLeft(ms) {
+  const m = Math.max(0, Math.ceil(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}d ${h}h` : `${h}h ${m % 60}min`;
+}
+function updateCounter() {
+  const c = $('#counter'); if (!c) return;
+  const s = Math.floor(L.elapsedMs(S, Date.now()) / 1000);
+  c.textContent = `${Math.floor(s / 86400)}d ${String(Math.floor((s % 86400) / 3600)).padStart(2, '0')}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}min ${String(s % 60).padStart(2, '0')}s desde o último uso`;
+}
+
+// ---------- Render e eventos ----------
+function render() {
+  $('#modname').textContent = `${M().icon} ${M().name}`;
+  document.querySelectorAll('#tb-icons button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
+  window.chamaTabs?.sync();
+  const views = { home: homeView, body: bodyView, triggers: triggersView, history: historyView, awards: awardsView, settings: () => settingsView(false) };
+  $('#view').innerHTML = views[tab]();
+  updateCounter();
+  if (tab === 'home') Fire.mount($('#fire'), L.streakDays(S, Date.now()));
+  // Aviso de acessório novo liberado (uma vez por acessório)
+  const unl = ACCESSORIES.filter(([id]) => L.accessoryUnlocked(S, Date.now(), id));
+  if (S.onboarded && S.accSeen != null && unl.length > S.accSeen) toast(`🎁 Acessório novo para ${name()}: ${unl[unl.length - 1][1]}! Veja em Conquistas.`);
+  if (S.accSeen !== unl.length) { S.accSeen = unl.length; save(); }
+  // Pop-up de avaliação + Pix em dois momentos, uma vez cada: 10 min de uso e 7 dias; depois, só no botão 💬
+  else maybeAskLove();
+  if (tab === 'settings') bindSettings(false);
+  if (tab === 'awards') $('#m-name').onchange = (e) => { S.mascot.name = e.target.value.trim() || 'Faísca'; save(); toast(`Prazer, eu sou ${name()}!`); };
+  window.scrollTo(0, 0);
+}
+
+function bindSettings(onboarding) {
+  const f = $('#settings');
+  // Atualiza rótulos e perguntas conforme o vício escolhido (e o nome do hábito personalizado).
+  const sync = () => {
+    const key = $('#s-mod').value, isC = key === 'custom';
+    $('#w-custom').hidden = !isC; $('#s-custom').required = isC;
+    const m = L.mod({ ...S, module: key, customName: $('#s-custom').value });
+    if ($('#q-last')) { $('#q-last').textContent = m.q.last; $('#q-upd').textContent = m.q.perDay; $('#q-price').textContent = m.q.price || ''; $('#q-price').closest('.step').dataset.skip = m.q.price ? '' : '1'; }
+  };
+  $('#s-custom').oninput = sync;
+  $('#s-mod').onchange = (e) => { sync(); const m = MODULES[e.target.value]; $('#l-upd').textContent = m.perDayLabel; $('#l-price').textContent = m.packLabel; $('#s-upd').value = m.unitsPerDay; $('#s-upp').value = m.unitsPerPack; if ($('#w-upp')) $('#w-upp').hidden = m.unitsPerPack <= 1;
+    if (!m.q.price) $('#s-price').value = 0;
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const modChanged = S.module !== $('#s-mod').value, last = new Date($('#s-last').value).getTime();
+    if (!last || last > Date.now()) return toast('A data do último uso precisa estar no passado.');
+    if (onboarding === 'add') S = L.addHabit(S, $('#s-mod').value);
+    S.module = $('#s-mod').value; S.customName = $('#s-custom').value.trim();
+    S.lastUse = new Date(last).toISOString();
+    if (onboarding || Date.parse(S.startedAt) > last) S.startedAt = S.lastUse;
+    S.unitsPerDay = Math.max(0, +$('#s-upd').value || 0); S.unitsPerPack = Math.max(1, +$('#s-upp').value || 1); S.packPrice = Math.max(0, +$('#s-price').value || 0);
+    S.reason = $('#s-reason').value.trim();
+    if (onboarding === 'add') S.triggers = null;
+    else if (onboarding) { S.mascot.name = $('#s-mname').value.trim() || 'Faísca'; S.notifPlan = $('#s-plan').value; S.onboarded = true; S.triggers = null; }
+    else {
+      S.reminder = $('#s-rem').value || '20:00'; S.notifPlan = $('#s-plan').value;
+      const lines = $('#s-trig').value.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((l) => l[0]);
+      S.triggers = modChanged ? null : lines.length ? lines.map(([t, p]) => [t, p || '']) : null;
+    }
+    save(); line = null; closeModal(); tab = 'home'; render();
+    toast(onboarding === 'add' ? `Nova ofensiva acesa: ${esc(M().name)} 🔥` : onboarding ? `Ofensiva acesa! ${name()} está contigo. 🔥` : 'Salvo ✓');
+  };
+}
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-tab],[data-act],[data-cal],[data-color],[data-acc],[data-name]'); if (!el) return;
+  if (el.dataset.name) {
+    const inp = $('#' + el.dataset.for); inp.value = el.dataset.name;
+    document.querySelectorAll('.name-opt').forEach((b) => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); });
+    const h = $('#hello'); if (h) h.textContent = `Oi! Eu sou ${el.dataset.name} 🔥`;
+    return inp.dispatchEvent(new Event('change'));
+  }
+  if (el.dataset.tab) { tab = el.dataset.tab; closeModal(); return render(); }
+  if (el.dataset.cal) { calOffset += +el.dataset.cal; return render(); }
+  if (el.dataset.color) { S.mascot.color = el.dataset.color; save(); return render(); }
+  if (el.dataset.acc) { S.mascot.acc = el.dataset.acc; save(); return render(); }
+  const act = el.dataset.act;
+  if (act === 'rate') { S.rating = +el.dataset.v; save(); return feedbackForm('rate'); }
+  if (act === 'bug') return feedbackForm('bug');
+  if (act === 'help') return modal(`<h2>Fale com a gente 💬</h2>
+    <div class="help-list"><button class="btn soft" data-act="rate-open">⭐ Avaliar o Chama</button>
+    <button class="btn soft" data-act="bug">🐞 Relatar um problema</button>
+    <button class="btn soft" data-act="idea">💡 Dar uma sugestão</button>
+    <button class="btn soft" data-act="pix">💛 Contribuir com Pix</button>
+    <button class="btn soft" data-act="close">Fechar</button></div>`);
+  if (act === 'rate-open') return askLove(true);
+  if (act === 'idea') return feedbackForm('idea');
+  if (act === 'pix') return pixView();
+  if (act === 'fb-send') return sendFeedback(el.dataset.kind);
+  if (act === 'pix-copy') { try { await navigator.clipboard.writeText(CONTACT.pix); toast('Chave Pix copiada. Obrigado de coração! 💛'); } catch (e) { toast(`Copie a chave: ${esc(CONTACT.pix)}`, 8000); } return; }
+  if (act === 'habit') { S = L.switchHabit(S, +el.dataset.i); save(); line = null; return render(); }
+  if (act === 'addhabit') return addHabitFlow();
+  if (act === 'rmhabit') return ask(`Parar de acompanhar ${esc(M().name)}? O histórico desse vício será apagado.`, 'Remover', () => { S = L.removeHabit(S); save(); tab = 'home'; render(); toast('Removido.'); });
+  if (act === 'theme') { S.theme = el.dataset.v; save(); applyTheme(); return render(); }
+  if (act === 'clean') {
+    S.checkins[L.dayKey(Date.now())] = 'clean'; save(); line = pick(MASCOT_LINES.proud); render(); confetti();
+    Fire.celebrate(); toast(`🔥 Vitória! ${esc(line)}`);
+  }
+  if (act === 'relapse') relapseForm();
+  if (act === 'close') closeModal();
+  if (act === 'sos') sos();
+  if (act === 'sos-end') sosEnd();
+  if (act === 'sos-more') sos();
+  if (act === 'sos-won') { S.sos.push({ at: new Date().toISOString(), won: true }); save(); closeModal(); confetti(); toast(`🛡️ Vontade vencida! Já são ${S.sos.filter((x) => x.won).length} vitórias.`); render(); }
+  if (act === 'perm') {
+    if (LN) S.notify = (await LN.requestPermissions()).display === 'granted';
+    else if ('Notification' in window) S.notify = (await Notification.requestPermission()) === 'granted';
+    else return toast('Este navegador não suporta notificações.');
+    save(); el.textContent = S.notify ? '🔔 Notificações ativas' : '🔔 Ativar notificações';
+    toast(S.notify ? 'Notificações ativadas 🔔' : 'Permissão negada. Dá para ativar nas configurações do celular.');
+  }
+  if (act === 'ntest') {
+    const msg = L.notifMessage(S, Date.now());
+    if (!S.notify) return toast('Ative as notificações primeiro.');
+    if (LN) await LN.schedule({ notifications: [{ id: 999, title: msg.title, body: msg.body, schedule: { at: new Date(Date.now() + 3000) } }] });
+    else notify(msg.title, msg.body);
+    toast(`Exemplo: ${esc(msg.body)}`, 6000);
+  }
+  if (act === 'trigreset') { $('#s-trig').value = L.mod(S).triggers.map(([t, p]) => `${t} | ${p}`).join('\n'); }
+  if (act === 'sample') S.onboarded ? ask('Substituir seus dados pelos dados de exemplo?', 'Substituir', loadSample) : loadSample();
+  if (act === 'reset') ask('Apagar todos os dados deste aparelho? Isso não pode ser desfeito (exporte um backup antes).', 'Apagar tudo', () => { try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
+  if (act === 'export') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+    a.download = `chama-backup-${L.dayKey(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  if (act === 'copy') navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast('Backup copiado ✓ Cole num lugar seguro.'), () => toast('Não deu para copiar neste navegador.'));
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 's-plan') $('#s-plan-desc').textContent = NOTIF_PLANS[e.target.value].desc;
+  if (e.target.id !== 'import' || !e.target.files[0]) return;
+  e.target.files[0].text().then((txt) => {
+    const d = JSON.parse(txt);
+    if (d.v !== 1 || !d.lastUse || !Array.isArray(d.relapses)) throw new Error('formato');
+    S = { ...L.defaultState(), ...d }; save(); tab = 'home'; render(); toast('Backup importado ✓');
+  }).catch(() => toast('Arquivo inválido — use um backup exportado pelo Chama.'));
+});
+
+function onboardingView(add = false) {
+  const upp = M().unitsPerPack > 1;
+  return wizShell('settings', add ? 'Acender essa ofensiva 🔥' : 'Começar minha ofensiva 🔥', [
+    `${add ? '' : `<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, 'none')}<h2 id="hello">Oi! Eu sou ${name()} 🔥</h2>
+     <p>Vou te acompanhar dia a dia, sem bronca e sem julgamento. Seus dados ficam só neste aparelho.</p></div>`}
+     <h2 class="q">${add ? 'Qual outro vício você quer superar?' : 'Do que você quer se livrar?'}</h2>
+     <select id="s-mod" aria-label="Do que você quer se livrar">${Object.entries(MODULES).map(([k, m]) => `<option value="${k}" ${k === S.module ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}</select>
+     <div id="w-custom" ${S.module === 'custom' ? '' : 'hidden'}><label for="s-custom">Qual é o hábito? (ex.: vape, maconha, roer unha)</label><input id="s-custom" maxlength="30" value="${esc(S.customName || '')}" ${S.module === 'custom' ? 'required' : ''}></div>
+     ${add ? '<p class="muted">Cada vício ganha a sua própria ofensiva. Você troca entre eles no topo da tela inicial.</p>' : '<button type="button" class="btn soft small" style="margin-top:14px" data-act="sample">Só quero ver com dados de exemplo</button>'}`,
+    `<h2 class="q" id="q-last">${esc(M().q.last)}</h2><input id="s-last" type="datetime-local" value="${toLocalInput(S.lastUse)}" max="${toLocalInput(Date.now())}" required aria-label="Data e hora da última vez">
+     <p class="muted">Se você está parando agora, é só seguir.</p>`,
+    `<h2 class="q" id="q-upd">${esc(M().q.perDay)}</h2><label for="s-upd" id="l-upd" class="sr">${esc(M().perDayLabel)}</label><input id="s-upd" type="number" inputmode="decimal" min="0" step="0.5" value="${S.unitsPerDay}">
+     <div id="w-upp" ${upp ? '' : 'hidden'}><label for="s-upp">Quantos vêm num maço?</label><input id="s-upp" type="number" inputmode="numeric" min="1" value="${S.unitsPerPack}"></div>`,
+    `<h2 class="q" id="q-price">${esc(M().q.price || '')}</h2><label for="s-price" id="l-price">${esc(M().packLabel)}</label><input id="s-price" type="number" inputmode="decimal" min="0" step="0.01" value="${S.packPrice}">
+     <p class="muted">É com isso que eu calculo quanto você está economizando.</p>`,
+    `<h2 class="q">Qual é o seu motivo para parar?</h2><textarea id="s-reason" placeholder="Ex.: quero ter fôlego para jogar bola com meus filhos">${esc(S.reason)}</textarea>
+     <p class="muted">Eu vou te lembrar dele nas horas difíceis.</p>`,
+    ...(add ? [] : [namePicker('s-mname'),
+    `<h2 class="q">Posso te mandar mensagens de incentivo?</h2>
+     <p>Estudos mostram que mensagens de apoio no celular aumentam bastante a chance de parar de vez. Você escolhe quantas quer receber.</p>
+     ${notifSettings()}`]),
+  ]);
+}
+// ---------- Avaliação, problemas e contribuição ----------
+// Sem servidor: a mensagem abre no app de e-mail da pessoa, já preenchida, e ela decide se envia.
+function feedbackForm(kind) {
+  const rate = kind === 'rate', st = '★'.repeat(S.rating || 0) + '☆'.repeat(5 - (S.rating || 0));
+  const idea = kind === 'idea';
+  modal(`<h2>${rate ? `Obrigado pela nota! ${st}` : idea ? '💡 Dar uma sugestão' : '🐞 Relatar um problema'}</h2>
+    <label for="fb-text">${rate ? (S.rating >= 4 ? 'O que você mais gosta? E o que podemos melhorar?' : 'O que podemos melhorar para te ajudar mais?') : idea ? 'O que você gostaria de ver no Chama?' : 'O que aconteceu? Conte o que você estava fazendo e o que apareceu na tela.'}</label>
+    <textarea id="fb-text" placeholder="${rate ? 'Ex.: adoro o foguinho, mas queria...' : 'Ex.: toquei em Salvar nos Ajustes e nada aconteceu'}"></textarea>
+    <p class="muted">Vai abrir o seu app de e-mail com a mensagem pronta. Seus dados do Chama não são enviados, só o que você escrever aqui${kind === 'bug' ? ' e o modelo do aparelho' : ''}.</p>
+    <div class="row"><button class="btn soft" data-act="close">Agora não</button><button class="btn primary" data-act="fb-send" data-kind="${kind}">Enviar por e-mail</button></div>`);
+  $('#fb-text').focus();
+}
+function sendFeedback(kind) {
+  if (!CONTACT.email) return toast('O e-mail de contato ainda não foi configurado neste app.');
+  const text = $('#fb-text').value.trim();
+  if (kind !== 'rate' && !text) return toast('Escreva rapidinho a sua mensagem.');
+  const subject = kind === 'rate' ? `Avaliação do Chama: ${S.rating}/5` : kind === 'idea' ? 'Sugestão para o Chama' : 'Problema no Chama';
+  const body = `${text}\n\n---\nChama ${CONTACT.version}${kind === 'bug' ? `\nAparelho: ${navigator.userAgent}\nTela: ${screen.width}x${screen.height}` : ''}`;
+  location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  closeModal(); toast('Obrigado! Sua mensagem ajuda o Chama a melhorar. 💛');
+}
+function maybeAskLove() {
+  if (tab !== 'home' || !S.onboarded || !$('#modal').hidden) return;
+  if (!S.askedRate && Date.now() - Date.parse(S.startedAt) > 7 * L.DAY) { S.askedRate = 1; S.askedRateMin = 1; save(); return askLove('week'); }
+  if (!S.askedRateMin && (S.useMs || 0) >= 10 * 60e3) { S.askedRateMin = 1; save(); askLove('min'); }
+}
+// Conta só o tempo com o app aberto na tela. Grava direto (sem save) para não reagendar notificações a cada 30 s.
+setInterval(() => {
+  if (document.hidden || !S.onboarded) return;
+  S.useMs = (S.useMs || 0) + 30e3;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem armazenamento */ }
+  maybeAskLove();
+}, 30e3);
+function askLove(when) {
+  const manual = !when || when === true;
+  modal(`<div class="center" style="text-align:center">${mascotSVG('proud', S.mascot.color, S.mascot.acc)}
+    <h2>${manual ? 'Avaliar o Chama' : when === 'week' ? 'Uma semana juntos! 🔥' : 'Oi! Posso te perguntar uma coisa? 🔥'}</h2><p>Como está sendo o Chama para você?</p>
+    <div class="stars" style="justify-content:center">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-act="rate" data-v="${n}" aria-label="${n} ${n === 1 ? 'estrela' : 'estrelas'}">★</button>`).join('')}</div>
+    <p class="muted" style="margin-top:14px">O Chama é gratuito e sem anúncios. Se ele está te ajudando, você pode contribuir com qualquer valor.</p>
+    <button class="btn soft" data-act="pix">💛 Contribuir com Pix</button>
+    <button class="btn soft" style="margin-top:8px" data-act="close">Agora não</button>
+    ${manual ? '' : `<p class="muted">${when === 'week' ? 'Não vou perguntar de novo.' : 'Só pergunto de novo daqui a uma semana.'} Isso fica sempre no botão 💬 lá em cima.</p>`}</div>`);
+}
+function pixView() {
+  modal(`<div class="center" style="text-align:center"><h2>💛 Contribuir com o Chama</h2>
+    <p>O Chama é e sempre vai ser gratuito, sem anúncios. Se ele te ajudou e você quiser, qualquer valor ajuda a manter o projeto vivo.</p>
+    ${CONTACT.pix ? `<p class="label">Chave Pix</p><p class="pix">${esc(CONTACT.pix)}</p>
+    <button class="btn primary" data-act="pix-copy">Copiar chave Pix</button>
+    <p class="muted">Depois é só abrir o app do seu banco, escolher Pix → Pix com chave e colar.</p>` : '<p class="muted">A chave Pix ainda não foi configurada neste app.</p>'}
+    <button class="btn soft" style="margin-top:10px" data-act="close">Fechar</button></div>`);
+}
+
+function onboard() { modal(onboardingView()); wizard($('#settings'), false); bindSettings(true); }
+// Novo vício: o formulário mostra um rascunho; só vira vício de verdade ao concluir (Cancelar não muda nada).
+function addHabitFlow() {
+  const used = L.habits(S).map((h) => h.module), free = Object.keys(MODULES).find((k) => !used.includes(k) && k !== 'custom') || 'custom';
+  const real = S; S = L.addHabit(S, free);
+  modal(onboardingView(true)); S = real;
+  wizard($('#settings'), true); bindSettings('add');
+}
+document.getElementById('btn-settings').onclick = () => { tab = tab === 'settings' ? 'home' : 'settings'; render(); }; // tocar de novo na engrenagem também fecha
+
+// Tema: claro (padrão), escuro ou automático (segue o celular).
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = S.theme === 'escuro' || (S.theme === 'auto' && darkMQ.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0b0b0f' : '#f5f5f7');
+}
+darkMQ.addEventListener('change', applyTheme);
+applyTheme();
+
+render();
+if (!S.onboarded) onboard();
+// Tocar numa notificação de "vontade" abre direto o SOS.
+if (location.hash === '#sos' && S.onboarded) { history.replaceState(null, '', location.pathname); sos(); }
+LN?.addListener('localNotificationActionPerformed', (a) => { if (a.notification.extra?.url === '#sos') sos(); });
+afterSave();
+setInterval(updateCounter, 1000);
+setInterval(checkNotifications, 30000); checkNotifications();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

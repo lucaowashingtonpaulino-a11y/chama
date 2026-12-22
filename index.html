@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="description" content="App gratuito e de código aberto para acompanhar sua jornada para parar de fumar (e outros vícios). Dados só no seu aparelho.">
+<title>Chama — sua ofensiva para parar de fumar</title>
+<meta name="claude:search" content="App para parar de fumar com ofensiva diária no estilo de um foguinho que cresce e muda de cor, e um mascote que torce por você. Faça check-in, registre recaídas e gatilhos, use o modo SOS com respiração guiada e acompanhe a recuperação do corpo. Visual escuro em vidro translúcido. Também serve para álcool, apostas, redes sociais e outros hábitos.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <span id="modname"></span>
+  <span class="top-btns"><button class="icon-btn" data-act="help" aria-label="Avaliar, relatar problema ou contribuir">💬</button>
+  <button class="icon-btn" id="btn-settings" aria-label="Ajustes">⚙️</button></span>
+</header>
+<main id="view"></main>
+<!-- Barra de abas estilo iPhone (Liquid Glass): a gota desliza com mola e pode ser arrastada. Ver tabbar.js. -->
+<nav class="tabs" id="tabbar" role="tablist" aria-label="Navegação">
+  <div class="tb-row" id="tb-icons">
+    <button data-tab="home" role="tab" class="tb-item on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 2.9 6.5 5.9 6.5 11.5A6.5 6.5 0 0 1 12 20a6.5 6.5 0 0 1-6.5-6.5c0-3 1.8-4.6 2.7-7 .9 1.1 1.4 2.2 1.6 3.4C10.8 7.2 11.6 4.9 12 2Z"/></svg><span>Início</span></button>
+    <button data-tab="body" role="tab" class="tb-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8-4.7-8-10.6A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8 2.5c0 5.9-8 10.6-8 10.6Z"/></svg><span>Corpo</span></button>
+    <button data-tab="triggers" role="tab" class="tb-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2.6a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.8Z"/><circle cx="12" cy="12" r="3.6"/></svg><span>Gatilhos</span></button>
+    <button data-tab="history" role="tab" class="tb-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 3.5a1 1 0 0 1 1 1V5h8v-.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6v-.5a1 1 0 0 1 1-1ZM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10H5Z"/></svg><span>Histórico</span></button>
+    <button data-tab="awards" role="tab" class="tb-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8L12 2.8Z"/></svg><span>Conquistas</span></button>
+  </div>
+  <div class="tb-lens" id="tb-lens" aria-hidden="true">
+    <div class="tb-rest"></div>
+    <div class="tb-tint" id="tb-tint"></div>
+    <div class="tb-shell"></div>
+  </div>
+</nav>
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="logic.js"></script>
+<script src="art.js"></script>
+<script src="fire.js"></script>
+<script src="app.js"></script>
+<script src="glass.js"></script>
+<script src="tabbar.js"></script>
+</body>
+</html>

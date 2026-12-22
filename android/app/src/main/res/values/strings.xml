@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Chama</string>
+    <string name="title_activity_main">Chama</string>
+    <string name="package_name">org.chama.app</string>
+    <string name="custom_url_scheme">org.chama.app</string>
+    <string name="widget_description">Seu foguinho e seus dias sem o vício</string>
+</resources>
