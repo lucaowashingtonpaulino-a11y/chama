@@ -630,23 +630,36 @@ function applyTheme() {
 darkMQ.addEventListener('change', applyTheme);
 applyTheme();
 
-// Arrastar para o lado troca de tela, na ordem do menu de baixo
+// Arrastar para o lado: a tela acompanha o dedo e desliza para a próxima, na ordem do menu de baixo.
+// Só transform (leve). #view tem touch-action: pan-y, então a rolagem vertical continua com o navegador.
 (() => {
-  const view = $('#view'); let sx = 0, sy = 0, st = 0, ok = false;
+  const view = $('#view'); let sx = 0, sy = 0, st = 0, ok = false, dir = 0, dx = 0;
+  const order = () => [...document.querySelectorAll('#tabbar [data-tab]')];
+  const at = (b) => b.findIndex((x) => x.dataset.tab === tab);
+  const move = (x, ms = 0) => { view.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1)` : 'none'; view.style.transform = x ? `translateX(${x}px)` : ''; };
   view.addEventListener('touchstart', (e) => {
-    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); dir = 0; dx = 0;
     // fora: o foguinho (tem vento), campos, listas que rolam de lado e as bordas da tela (gesto de voltar do celular)
-    ok = e.touches.length === 1 && sx > 24 && sx < innerWidth - 24 && !e.target.closest('canvas, input, textarea, select, .habits');
+    ok = e.touches.length === 1 && sx > 24 && sx < innerWidth - 24 && at(order()) >= 0 && !e.target.closest('canvas, input, textarea, select, .habits');
   }, { passive: true });
-  view.addEventListener('touchend', (e) => {
+  view.addEventListener('touchmove', (e) => {
     if (!ok) return;
-    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 700) return;
-    const btns = [...document.querySelectorAll('#tabbar [data-tab]')], i = btns.findIndex((b) => b.dataset.tab === tab), next = btns[i + (dx < 0 ? 1 : -1)];
-    if (i < 0 || !next) return;
-    next.click();
-    view.animate([{ transform: `translateX(${dx < 0 ? 36 : -36}px)`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
+    if (!dir) { if (Math.abs(mx) < 10 && Math.abs(my) < 10) return; dir = Math.abs(mx) > Math.abs(my) * 1.3 ? 1 : -1; }
+    if (dir < 0) return;
+    const b = order(), i = at(b), edge = (mx > 0 && i === 0) || (mx < 0 && i === b.length - 1);
+    dx = edge ? mx * 0.25 : mx; move(dx); // na primeira/última tela, só "estica" um pouco
   }, { passive: true });
+  const end = () => {
+    if (!ok || dir < 1) return; ok = false;
+    const b = order(), next = b[at(b) + (dx < 0 ? 1 : -1)], flick = Math.abs(dx) > 40 && Date.now() - st < 300;
+    if (!next || (Math.abs(dx) < innerWidth * 0.28 && !flick)) return move(0, 220); // pouco arrasto: volta
+    const out = dx < 0 ? -innerWidth : innerWidth;
+    move(out, 180);
+    setTimeout(() => { next.click(); move(-out); requestAnimationFrame(() => requestAnimationFrame(() => move(0, 260))); }, 180);
+  };
+  view.addEventListener('touchend', end, { passive: true });
+  view.addEventListener('touchcancel', () => { if (ok && dir > 0) { ok = false; move(0, 220); } }, { passive: true });
 })();
 
 render();
