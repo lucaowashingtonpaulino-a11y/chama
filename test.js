@@ -92,3 +92,12 @@ assert.ok(L.streakDays(sample, now) >= 12);
   assert.deepEqual(L.switchHabit(L.switchHabit(s, 0), 0).checkins, s.checkins);
 }
 console.log('ok — todos os testes passaram');
+
+// Gatilho da vontade (SOS)
+{
+  const s = L.defaultState();
+  s.sos.push({ at: 'x', won: true, trigger: 'Café' }, { at: 'y', won: false, trigger: 'Café' }, { at: 'z', won: true, trigger: 'Estresse' }, { at: 'w', won: true });
+  const r = L.cravingRanking(s);
+  if (r[0][0] !== 'Café' || r[0][1] !== 2 || r.length !== 2) throw new Error('cravingRanking');
+}
+console.log('ok — gatilho da vontade');

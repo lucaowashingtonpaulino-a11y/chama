@@ -24,7 +24,7 @@
     const p = new firebase.auth.GoogleAuthProvider();
     try { await firebase.auth().signInWithPopup(p); } catch (e) {
       // App instalado no iPhone e navegadores que bloqueiam janelas: entra pela própria página
-      if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) return firebase.auth().signInWithRedirect(p);
+      if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) { sessionStorage.setItem('chama-auth', '1'); return firebase.auth().signInWithRedirect(p); }
       if (e.code === 'auth/popup-closed-by-user') return;
       throw e;
     }

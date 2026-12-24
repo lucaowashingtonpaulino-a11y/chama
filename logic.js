@@ -114,6 +114,12 @@ function triggerRanking(s) {
   for (const r of s.relapses) c[r.trigger] = (c[r.trigger] || 0) + 1;
   return Object.entries(c).sort((a, b) => b[1] - a[1]);
 }
+// O que mais dá vontade: gatilhos marcados no botão "Estou com vontade" (SOS)
+function cravingRanking(s) {
+  const c = {};
+  for (const r of s.sos) if (r.trigger) c[r.trigger] = (c[r.trigger] || 0) + 1;
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
 
 // Marcos: alcançados, o próximo (com %), e futuros.
 function milestones(s, now) {
@@ -217,5 +223,5 @@ function notifMessage(s, t) {
   return { kind, title: `${s.mascot.name || 'Faísca'} 🔥`, body: tpl.replace(/\{(\w+)\}/g, (_, k) => vals[k] ?? '') };
 }
 
-const L = { HABIT_KEYS, habits, switchHabit, addHabit, removeHabit, overallStreak, notifSlots, notifMessage, qtyOptions, DAY, dayKey, defaultState, mod, triggers, elapsedMs, streakDays, bestDays, flameStage, flameLook, nextGoal, savings, totalCleanDays, checkinStreak, recordRelapse, dayStatus, triggerRanking, milestones, achievements, accessoryUnlocked, mascotMood, sampleState };
+const L = { cravingRanking, HABIT_KEYS, habits, switchHabit, addHabit, removeHabit, overallStreak, notifSlots, notifMessage, qtyOptions, DAY, dayKey, defaultState, mod, triggers, elapsedMs, streakDays, bestDays, flameStage, flameLook, nextGoal, savings, totalCleanDays, checkinStreak, recordRelapse, dayStatus, triggerRanking, milestones, achievements, accessoryUnlocked, mascotMood, sampleState };
 if (typeof module !== 'undefined') module.exports = L; else window.L = L;

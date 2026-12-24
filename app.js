@@ -28,7 +28,7 @@ function confetti() {
   }
 }
 function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; m.scrollTop = 0; }
-function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); }
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); sosEntry = null; if (!S.onboarded) { if (tab !== 'home') { tab = 'home'; render(); } onboard(); } } // sem cadastro, fechar uma janela volta para as boas-vindas (senão a tela fica vazia)
 // Diálogo próprio: confirm() é bloqueado em alguns navegadores/webviews.
 function ask(msg, yes, onYes, no = 'Cancelar', onNo) {
   modal(`<div class="center" style="text-align:center"><p>${msg}</p><div class="row"><button class="btn soft" id="ask-no">${no}</button><button class="btn primary" id="ask-yes">${yes}</button></div></div>`);
@@ -102,8 +102,11 @@ function triggersView() {
   const rank = L.triggerRanking(S), max = rank[0] ? rank[0][1] : 1;
   const plans = L.triggers(S);
   const order = [...plans].sort((a, b) => (rank.find((r) => r[0] === b[0]) || [0, 0])[1] - (rank.find((r) => r[0] === a[0]) || [0, 0])[1]);
+  const crave = L.cravingRanking(S), cmax = crave[0] ? crave[0][1] : 1;
   return `<h2>Seus gatilhos</h2>
-  <div class="card"><h3>Mais frequentes</h3>${rank.length ? rank.map(([t, n]) => `<div class="rank"><span>${esc(t)}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div><b>${n}</b></div>`).join('')
+  <div class="card"><h3>O que mais te dá vontade</h3>${crave.length ? crave.map(([t, n]) => `<div class="rank"><span>${esc(t)}</span><div class="bar"><i style="width:${(n / cmax) * 100}%"></i></div><b>${n}</b></div>`).join('')
+    : '<p class="muted">Quando der vontade, toque em "Estou com vontade agora" e marque o que despertou. Aqui aparece o que mais pesa para você.</p>'}</div>
+  <div class="card"><h3>Mais frequentes nas recaídas</h3>${rank.length ? rank.map(([t, n]) => `<div class="rank"><span>${esc(t)}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div><b>${n}</b></div>`).join('')
     : '<p class="muted">Ainda sem recaídas registradas. Quando houver, o ranking aparece aqui.</p>'}</div>
   <div class="card"><h3>Ciclo do hábito</h3><p class="muted">Todo hábito tem <b>deixa → rotina → recompensa</b> (Duhigg). O truque não é só resistir: é manter a deixa e a recompensa e <b>trocar a rotina</b>. Pense em cada linha como um plano <b>“se, então”</b>: <i>se</i> aparecer o gatilho, <i>então</i> faço a rotina nova. Decidir antes aumenta muito a chance de agir certo na hora (Gollwitzer).</p>
     ${order.map(([t, p]) => `<div class="plan"><b>${esc(t)}</b><br>${esc(p)}</div>`).join('')}
@@ -288,7 +291,7 @@ function relapseForm() {
   };
 }
 
-let sosTimer;
+let sosTimer, sosEntry = null; // sosEntry: a vontade em andamento (com o gatilho marcado)
 function sos(seconds = 300) {
   const top = L.triggerRanking(S).slice(0, 3).map(([t]) => L.triggers(S).find((x) => x[0] === t)).filter(Boolean);
   const end = Date.now() + seconds * 1000;
@@ -297,6 +300,9 @@ function sos(seconds = 300) {
     <div class="timer" id="sos-t">5:00</div><p class="muted">A vontade costuma durar poucos minutos. Ela sobe, atinge o pico e passa.</p>
     <div class="breath" id="sos-b">Inspire</div><p class="muted">Inspire 4s · solte 6s</p></div>
     ${S.reason ? `<div class="card"><h3>💛 Seu motivo</h3><p>${esc(S.reason)}</p></div>` : ''}
+    <div class="card"><h3>O que despertou a vontade?</h3><div class="chips" id="sos-trig">${L.triggers(S).map(([t]) => `<button type="button" class="chip${sosEntry?.trigger === t ? ' on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <input id="sos-other" maxlength="40" placeholder="Outro: escreva aqui" aria-label="Outro gatilho" style="margin-top:10px" value="${sosEntry && !L.triggers(S).some(([t]) => t === sosEntry.trigger) ? esc(sosEntry.trigger) : ''}">
+      <div id="sos-plan"></div></div>
     ${top.length ? `<div class="card"><h3>Seus gatilhos principais</h3>${top.map(([t, p]) => `<div class="plan"><b>${esc(t)}</b><br>${esc(p)}</div>`).join('')}</div>` : ''}
     <div class="card muted">Também ajuda: beber água gelada, escovar os dentes, sair do lugar, ligar para alguém. Se estiver muito difícil emocionalmente, o CVV atende 24h no <a href="tel:188">188</a>.</div>
     <div class="row"><button class="btn soft" data-act="sos-end">A vontade já passou</button></div>`);
@@ -308,6 +314,17 @@ function sos(seconds = 300) {
     if (!left) { clearInterval(sosTimer); sosEnd(); }
   };
   clearInterval(sosTimer); sosTimer = setInterval(tick, 250); tick();
+  // Gatilho da vontade: fica salvo na hora (mesmo se a pessoa fechar) e mostra o plano "se… então…" dele
+  const pickTrig = (t) => {
+    t = t.trim(); if (!t) return;
+    if (!sosEntry) { sosEntry = { at: new Date().toISOString(), won: false, trigger: t }; S.sos.push(sosEntry); } else sosEntry.trigger = t;
+    save();
+    const plan = (L.triggers(S).find(([x]) => x === t) || [])[1];
+    $('#sos-plan').innerHTML = plan ? `<div class="plan" style="margin-top:10px"><b>Seu plano:</b> ${esc(plan)}</div>` : '<p class="muted" style="margin-top:10px">Anotado. Depois, em Ajustes, você pode criar um plano para esse gatilho.</p>';
+  };
+  $('#sos-trig').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; $('#sos-trig .on')?.classList.remove('on'); b.classList.add('on'); $('#sos-other').value = ''; pickTrig(b.dataset.t); };
+  $('#sos-other').onchange = (e) => { $('#sos-trig .on')?.classList.remove('on'); pickTrig(e.target.value); };
+  if (sosEntry) pickTrig(sosEntry.trigger);
 }
 function sosEnd() {
   clearInterval(sosTimer);
@@ -411,7 +428,14 @@ function updateCounter() {
 }
 
 // ---------- Render e eventos ----------
+const TAB_ORDER = ['home', 'body', 'triggers', 'history', 'awards'];
+let shownTab = null, swiped = false;
 function render() {
+  // Troca de aba pelo menu: a tela nova entra deslizando do lado certo (o arrastar faz a própria animação)
+  const from = TAB_ORDER.indexOf(shownTab), to = TAB_ORDER.indexOf(tab);
+  if (shownTab && shownTab !== tab && from >= 0 && to >= 0 && !swiped && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    requestAnimationFrame(() => $('#view').animate([{ transform: `translateX(${to > from ? 28 : -28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  shownTab = tab; swiped = false;
   $('#modname').textContent = `${M().icon} ${M().name}`;
   document.querySelectorAll('#tb-icons button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
   window.chamaTabs?.sync();
@@ -501,10 +525,10 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'relapse') relapseForm();
   if (act === 'close') closeModal();
-  if (act === 'sos') sos();
+  if (act === 'sos') { sosEntry = null; sos(); }
   if (act === 'sos-end') sosEnd();
   if (act === 'sos-more') sos();
-  if (act === 'sos-won') { S.sos.push({ at: new Date().toISOString(), won: true }); save(); closeModal(); confetti(); toast(`🛡️ Vontade vencida! Já são ${S.sos.filter((x) => x.won).length} vitórias.`); render(); }
+  if (act === 'sos-won') { if (sosEntry) sosEntry.won = true; else S.sos.push({ at: new Date().toISOString(), won: true }); sosEntry = null; save(); closeModal(); confetti(); toast(`🛡️ Vontade vencida! Já são ${S.sos.filter((x) => x.won).length} vitórias.`); render(); }
   if (act === 'perm') {
     if (LN) S.notify = (await LN.requestPermissions()).display === 'granted';
     else if ('Notification' in window) S.notify = (await Notification.requestPermission()) === 'granted';
@@ -695,7 +719,8 @@ Cloud.onUser = async (u) => {
   if (tab === 'settings') render();
 };
 // Quem já entrou antes: conecta em segundo plano, depois da tela aparecer
-if (S.cloud) setTimeout(() => Cloud.init().catch(() => {}), 1500);
+// (ou voltando do login do Google pela própria página: o celular saiu do app e voltou)
+if (S.cloud || sessionStorage.getItem('chama-auth')) { sessionStorage.removeItem('chama-auth'); setTimeout(() => Cloud.init().catch(() => {}), S.cloud ? 1500 : 0); }
 
 // Arrastar para o lado: a tela acompanha o dedo e desliza para a próxima, na ordem do menu de baixo.
 // Só transform (leve). #view tem touch-action: pan-y, então a rolagem vertical continua com o navegador.
@@ -723,7 +748,7 @@ if (S.cloud) setTimeout(() => Cloud.init().catch(() => {}), 1500);
     if (!next || (Math.abs(dx) < innerWidth * 0.28 && !flick)) return move(0, 220); // pouco arrasto: volta
     const out = dx < 0 ? -innerWidth : innerWidth;
     move(out, 180);
-    setTimeout(() => { next.click(); move(-out); requestAnimationFrame(() => requestAnimationFrame(() => move(0, 260))); }, 180);
+    setTimeout(() => { swiped = true; next.click(); move(-out); requestAnimationFrame(() => requestAnimationFrame(() => move(0, 260))); }, 180);
   };
   view.addEventListener('touchend', end, { passive: true });
   view.addEventListener('touchcancel', () => { if (ok && dir > 0) { ok = false; move(0, 220); } }, { passive: true });
