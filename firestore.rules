@@ -24,6 +24,16 @@ service cloud.firestore {
         && (!('device' in request.resource.data) || (request.resource.data.device is string && request.resource.data.device.size() <= 300))
         && (request.resource.data.uid == null || (request.auth != null && request.resource.data.uid == request.auth.uid));
     }
+    // Resumo anônimo de cada pessoa (dias desde o último uso, recorde, vício): ela grava o seu; só admin lê
+    match /stats/{uid} {
+      allow read: if isAdmin();
+      allow delete: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['since', 'best', 'mod', 'n', 'at'])
+        && request.resource.data.since is int && request.resource.data.best is int
+        && request.resource.data.mod is string && request.resource.data.mod.size() <= 20
+        && request.resource.data.n is int && request.resource.data.at is int;
+    }
     match /admins/{uid} {
       allow read, write: if false;
     }

@@ -52,6 +52,11 @@ main { padding: 0 16px; }
 .login { display: grid; gap: 6px; }
 /* Ajustes em seções (details): toque no título abre/fecha */
 .sec { padding: 0; }
+.adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.adm-grid .tile { display: grid; gap: 2px; text-align: center; }
+.adm-n { font-size: 1.8rem; font-weight: 800; }
+.adm-row { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.adm-row > .muted { grid-column: 1 / -1; }
 .link.danger { display: block; margin: 18px auto 4px; background: none; border: 0; color: #d33; font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
 .sec > summary { list-style: none; cursor: pointer; padding: 16px 18px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .sec > summary::-webkit-details-marker { display: none; }

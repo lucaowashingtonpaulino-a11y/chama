@@ -447,7 +447,7 @@ function render() {
   else maybeAskLove();
   if (tab === 'settings') bindSettings(false);
   // Administrador: aparece a caixa de feedback (o banco é quem decide quem pode ler)
-  if (tab === 'settings' && window.Cloud?.user) Cloud.isAdmin().then((ok) => { const c = $('#acct'); if (ok && c && !$('#acct [data-act=inbox]')) c.insertAdjacentHTML('beforeend', '<button type="button" class="btn primary small" style="margin-top:10px" data-act="inbox">📥 Caixa de feedback</button>'); });
+  if (tab === 'settings' && window.Cloud?.user) Cloud.isAdmin().then((ok) => { const c = $('#acct'); if (ok && c && !$('#acct [data-act=inbox]')) c.insertAdjacentHTML('beforeend', '<button type="button" class="btn primary small" style="margin-top:10px" data-act="inbox">📊 Painel do administrador</button>'); });
   if (tab === 'awards') $('#m-name').onchange = (e) => { S.mascot.name = e.target.value.trim() || 'Faísca'; save(); toast(`Prazer, eu sou ${name()}!`); };
   window.scrollTo(0, 0);
 }
@@ -606,15 +606,30 @@ async function sendFeedback(kind) {
   location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   closeModal(); toast('Obrigado! Sua mensagem ajuda o Chama a melhorar. 💛');
 }
-// Caixa de feedback (só administrador): avaliações, problemas e sugestões, mais novos primeiro
+// Painel do administrador (só contas na coleção admins): usuários com conta, ativos, ofensivas e o feedback
 async function inbox() {
-  modal('<h2>📥 Caixa de feedback</h2><p class="muted">Carregando…</p>');
-  let list;
-  try { list = await Cloud.listFeedback(); } catch (e) { return modal('<h2>📥 Caixa de feedback</h2><p>Não consegui abrir agora. Confira a internet.</p><button class="btn soft" data-act="close">Fechar</button>'); }
+  modal('<h2>📊 Painel do Chama</h2><p class="muted">Carregando…</p>');
+  let list, stats;
+  try { [list, stats] = await Promise.all([Cloud.listFeedback(), Cloud.listStats()]); } catch (e) { return modal('<h2>📊 Painel do Chama</h2><p>Não consegui abrir agora. Confira a internet.</p><button class="btn soft" data-act="close">Fechar</button>'); }
+  const now = Date.now(), days = (x) => Math.max(0, Math.floor((now - x.since) / L.DAY));
+  const act7 = stats.filter((x) => now - x.at < 7 * L.DAY).length, act1 = stats.filter((x) => now - x.at < L.DAY).length;
+  const streaks = stats.map(days).sort((a, b) => b - a), avgS = streaks.length ? Math.round(streaks.reduce((a, b) => a + b, 0) / streaks.length) : 0;
+  const ago = (t) => { const d = Math.floor((now - t) / L.DAY); return d ? `há ${d} ${d === 1 ? 'dia' : 'dias'}` : 'hoje'; };
+  const top = [...stats].sort((a, b) => days(b) - days(a)).slice(0, 50);
   const icon = { rate: '⭐ Avaliação', bug: '🐞 Problema', idea: '💡 Sugestão' };
   const n = (k) => list.filter((x) => x.kind === k).length, rated = list.filter((x) => x.kind === 'rate' && x.stars);
   const avg = rated.length ? (rated.reduce((a, x) => a + x.stars, 0) / rated.length).toFixed(1) : '–';
-  modal(`<h2>📥 Caixa de feedback</h2>
+  modal(`<h2>📊 Painel do Chama</h2>
+    <div class="adm-grid">
+      <div class="tile"><b class="adm-n">${stats.length}</b><span class="muted">com conta</span></div>
+      <div class="tile"><b class="adm-n">${act7}</b><span class="muted">ativos (7 dias)</span></div>
+      <div class="tile"><b class="adm-n">${act1}</b><span class="muted">ativos hoje</span></div>
+      <div class="tile"><b class="adm-n">${avgS}</b><span class="muted">dias de ofensiva (média)</span></div>
+    </div>
+    <details class="card sec"><summary>🔥 Ofensivas (${stats.length})</summary><div class="sec-body">
+      ${top.length ? top.map((x, i) => `<div class="adm-row"><span>${i + 1}. ${esc((MODULES[x.mod] || { icon: '✨', name: x.mod }).icon)} ${esc((MODULES[x.mod] || { name: x.mod }).name)}${x.n > 1 ? ` +${x.n - 1}` : ''}</span><b>${days(x)} d</b><span class="muted" style="font-size:.75rem">recorde ${Math.max(x.best, days(x))} · ${ago(x.at)}</span></div>`).join('') : '<p class="muted">Ninguém com conta ainda.</p>'}
+      <p class="muted">Anônimo: só números, sem e-mail nem anotações. Aparece quem entrou numa conta.</p></div></details>
+    <h3 style="margin-top:16px">Mensagens</h3>
     <p class="muted">${list.length} mensagens · ${n('bug')} problemas · ${n('idea')} sugestões · ${n('rate')} avaliações (média ${avg} ★)</p>
     ${list.length ? list.map((x) => `<div class="card fb-item"><b>${icon[x.kind] || esc(x.kind)}</b>${x.stars ? ` ${'★'.repeat(x.stars)}${'☆'.repeat(5 - x.stars)}` : ''}
       <span class="muted"> · ${new Date(x.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · v${esc(x.v || '')}</span>

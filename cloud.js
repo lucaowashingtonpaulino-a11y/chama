@@ -39,8 +39,14 @@
   const signOut = () => firebase.auth().signOut();
   const pull = async () => { const d = await doc().get(); return d.exists ? JSON.parse(d.data().state) : null; };
   // Grava alguns segundos depois da última mudança (junta vários toques numa gravação só)
-  const push = (state, now) => { clearTimeout(timer); const go = () => user && doc().set({ state: JSON.stringify(state), at: Date.now() }).catch(() => {}); now ? go() : (timer = setTimeout(go, 2500)); };
-  const remove = () => doc().delete();
+  // Resumo anônimo para o painel do administrador (stats/{uid}): só números, sem e-mail, motivo ou anotações
+  const statsOf = (s) => ({ since: Date.parse(s.lastUse) || Date.now(), best: L.bestDays(s, Date.now()), mod: String(s.module || '').slice(0, 20), n: L.habits(s).length, at: Date.now() });
+  const push = (state, now) => {
+    clearTimeout(timer);
+    const go = () => { if (!user) return; doc().set({ state: JSON.stringify(state), at: Date.now() }).catch(() => {}); firebase.firestore().collection('stats').doc(user.uid).set(statsOf(state)).catch(() => {}); };
+    now ? go() : (timer = setTimeout(go, 2500));
+  };
+  const remove = () => Promise.all([doc().delete(), firebase.firestore().collection('stats').doc(user.uid).delete()]);
   // Avaliações, problemas e sugestões: qualquer pessoa envia (com ou sem conta); só o administrador lê.
   // Quem é administrador fica só no banco (coleção admins, fechada), nunca no código.
   const fb = () => firebase.firestore().collection('feedback');
@@ -54,6 +60,7 @@
   };
   const listFeedback = async () => (await fb().orderBy('at', 'desc').limit(300).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const delFeedback = (id) => fb().doc(id).delete();
+  const listStats = async () => (await firebase.firestore().collection('stats').limit(5000).get()).docs.map((d) => d.data());
 
-  window.Cloud = { sendFeedback, isAdmin, listFeedback, delFeedback, init, signIn, signUp, signInEmail, resetPass, signOut, pull, push, remove, get user() { return user; } };
+  window.Cloud = { listStats, sendFeedback, isAdmin, listFeedback, delFeedback, init, signIn, signUp, signInEmail, resetPass, signOut, pull, push, remove, get user() { return user; } };
 })();
