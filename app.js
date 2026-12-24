@@ -630,6 +630,25 @@ function applyTheme() {
 darkMQ.addEventListener('change', applyTheme);
 applyTheme();
 
+// Arrastar para o lado troca de tela, na ordem do menu de baixo
+(() => {
+  const view = $('#view'); let sx = 0, sy = 0, st = 0, ok = false;
+  view.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
+    // fora: o foguinho (tem vento), campos, listas que rolam de lado e as bordas da tela (gesto de voltar do celular)
+    ok = e.touches.length === 1 && sx > 24 && sx < innerWidth - 24 && !e.target.closest('canvas, input, textarea, select, .habits');
+  }, { passive: true });
+  view.addEventListener('touchend', (e) => {
+    if (!ok) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 700) return;
+    const btns = [...document.querySelectorAll('#tabbar [data-tab]')], i = btns.findIndex((b) => b.dataset.tab === tab), next = btns[i + (dx < 0 ? 1 : -1)];
+    if (i < 0 || !next) return;
+    next.click();
+    view.animate([{ transform: `translateX(${dx < 0 ? 36 : -36}px)`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }, { passive: true });
+})();
+
 render();
 if (!S.onboarded) onboard();
 // Tocar numa notificação de "vontade" abre direto o SOS.
