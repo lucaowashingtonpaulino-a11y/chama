@@ -191,7 +191,7 @@ function settingsView(onboarding) {
     <button class="btn primary" style="margin-top:16px">${onboarding ? 'Começar minha ofensiva 🔥' : 'Salvar'}</button>
   </form>
   ${onboarding ? '<button class="btn soft" style="margin-top:10px" data-act="sample">Só quero ver com dados de exemplo</button>' : `
-  <div class="card"><h3>Sua conta</h3>${window.Cloud?.user
+  <div class="card" id="acct"><h3>Sua conta</h3>${window.Cloud?.user
     ? `<p>Conectado como <b>${esc(Cloud.user.email)}</b>. Seu progresso é salvo automaticamente na sua conta e volta quando você entrar em outro celular.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
     : `<p class="muted">Entre com o Google ou com e-mail e senha para salvar seu progresso e não perder nada se trocar ou formatar o celular. É opcional.</p><button type="button" class="btn soft google" data-act="login">Entrar ou criar conta</button>`}</div>
   <div class="card"><h3>Backup</h3><p class="muted">Exporte um arquivo JSON para guardar ou levar para outro aparelho.</p>
@@ -450,6 +450,8 @@ function render() {
   // Pop-up de avaliação + Pix em dois momentos, uma vez cada: 10 min de uso e 7 dias; depois, só no botão 💬
   else maybeAskLove();
   if (tab === 'settings') bindSettings(false);
+  // Administrador: aparece a caixa de feedback (o banco é quem decide quem pode ler)
+  if (tab === 'settings' && window.Cloud?.user) Cloud.isAdmin().then((ok) => { const c = $('#acct'); if (ok && c && !$('#acct [data-act=inbox]')) c.insertAdjacentHTML('beforeend', '<button type="button" class="btn primary small" style="margin-top:10px" data-act="inbox">📥 Caixa de feedback</button>'); });
   if (tab === 'awards') $('#m-name').onchange = (e) => { S.mascot.name = e.target.value.trim() || 'Faísca'; save(); toast(`Prazer, eu sou ${name()}!`); };
   window.scrollTo(0, 0);
 }
@@ -546,6 +548,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'trigreset') { $('#s-trig').value = L.mod(S).triggers.map(([t, p]) => `${t} | ${p}`).join('\n'); }
   if (act === 'sample') S.onboarded ? ask('Substituir seus dados pelos dados de exemplo?', 'Substituir', loadSample) : loadSample();
   if (act === 'login') return login();
+  if (act === 'inbox') return inbox();
+  if (act === 'fb-del') return Cloud.delFeedback(el.dataset.id).then(() => { el.closest('.fb-item').remove(); toast('Apagado.'); }).catch(() => toast('Não consegui apagar agora.'));
   if (act === 'logout') return ask('Sair da conta? Seu progresso continua neste aparelho e na sua conta.', 'Sair', () => Cloud.signOut());
   if (act === 'reset') ask(`Apagar todos os dados deste aparelho${window.Cloud?.user ? ' e a cópia na sua conta' : ''}? Isso não pode ser desfeito (exporte um backup antes).`, 'Apagar tudo', () => { if (window.Cloud?.user) Cloud.remove().then(() => Cloud.signOut()).catch(() => {}); try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
   if (act === 'export') {
@@ -597,18 +601,41 @@ function feedbackForm(kind) {
   modal(`<h2>${rate ? `Obrigado pela nota! ${st}` : idea ? '💡 Dar uma sugestão' : '🐞 Relatar um problema'}</h2>
     <label for="fb-text">${rate ? (S.rating >= 4 ? 'O que você mais gosta? E o que podemos melhorar?' : 'O que podemos melhorar para te ajudar mais?') : idea ? 'O que você gostaria de ver no Chama?' : 'O que aconteceu? Conte o que você estava fazendo e o que apareceu na tela.'}</label>
     <textarea id="fb-text" placeholder="${rate ? 'Ex.: adoro o foguinho, mas queria...' : 'Ex.: toquei em Salvar nos Ajustes e nada aconteceu'}"></textarea>
-    <p class="muted">Vai abrir o seu app de e-mail com a mensagem pronta. Seus dados do Chama não são enviados, só o que você escrever aqui${kind === 'bug' ? ' e o modelo do aparelho' : ''}.</p>
-    <div class="row"><button class="btn soft" data-act="close">Agora não</button><button class="btn primary" data-act="fb-send" data-kind="${kind}">Enviar por e-mail</button></div>`);
+    <p class="muted">Sua mensagem fica guardada para quem faz o Chama ler. Seus dados do Chama não são enviados, só o que você escrever aqui${kind === 'bug' ? ' e o modelo do aparelho' : ''}.</p>
+    <div class="row"><button class="btn soft" data-act="close">Agora não</button><button class="btn primary" data-act="fb-send" data-kind="${kind}">Enviar</button></div>`);
   $('#fb-text').focus();
 }
-function sendFeedback(kind) {
-  if (!CONTACT.email) return toast('O e-mail de contato ainda não foi configurado neste app.');
-  const text = $('#fb-text').value.trim();
+async function sendFeedback(kind) {
+  const text = $('#fb-text').value.trim().slice(0, 4000), btn = $('[data-act=fb-send]');
   if (kind !== 'rate' && !text) return toast('Escreva rapidinho a sua mensagem.');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try {
+    await Cloud.sendFeedback({ kind, text, stars: kind === 'rate' ? (S.rating || 0) : 0, at: Date.now(), v: CONTACT.version,
+      ...(kind === 'bug' ? { device: `${navigator.userAgent} · ${screen.width}x${screen.height}`.slice(0, 300) } : {}) });
+    closeModal(); return toast('Obrigado! Sua mensagem ajuda o Chama a melhorar. 💛');
+  } catch (e) { btn.disabled = false; btn.textContent = 'Enviar'; }
+  // Sem internet ou servidor fora: oferece mandar por e-mail
+  if (!CONTACT.email) return toast('Não consegui enviar agora. Confira a internet e tente de novo.');
   const subject = kind === 'rate' ? `Avaliação do Chama: ${S.rating}/5` : kind === 'idea' ? 'Sugestão para o Chama' : 'Problema no Chama';
   const body = `${text}\n\n---\nChama ${CONTACT.version}${kind === 'bug' ? `\nAparelho: ${navigator.userAgent}\nTela: ${screen.width}x${screen.height}` : ''}`;
   location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   closeModal(); toast('Obrigado! Sua mensagem ajuda o Chama a melhorar. 💛');
+}
+// Caixa de feedback (só administrador): avaliações, problemas e sugestões, mais novos primeiro
+async function inbox() {
+  modal('<h2>📥 Caixa de feedback</h2><p class="muted">Carregando…</p>');
+  let list;
+  try { list = await Cloud.listFeedback(); } catch (e) { return modal('<h2>📥 Caixa de feedback</h2><p>Não consegui abrir agora. Confira a internet.</p><button class="btn soft" data-act="close">Fechar</button>'); }
+  const icon = { rate: '⭐ Avaliação', bug: '🐞 Problema', idea: '💡 Sugestão' };
+  const n = (k) => list.filter((x) => x.kind === k).length, rated = list.filter((x) => x.kind === 'rate' && x.stars);
+  const avg = rated.length ? (rated.reduce((a, x) => a + x.stars, 0) / rated.length).toFixed(1) : '–';
+  modal(`<h2>📥 Caixa de feedback</h2>
+    <p class="muted">${list.length} mensagens · ${n('bug')} problemas · ${n('idea')} sugestões · ${n('rate')} avaliações (média ${avg} ★)</p>
+    ${list.length ? list.map((x) => `<div class="card fb-item"><b>${icon[x.kind] || esc(x.kind)}</b>${x.stars ? ` ${'★'.repeat(x.stars)}${'☆'.repeat(5 - x.stars)}` : ''}
+      <span class="muted"> · ${new Date(x.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · v${esc(x.v || '')}</span>
+      ${x.text ? `<p style="white-space:pre-wrap;margin:8px 0">${esc(x.text)}</p>` : ''}${x.device ? `<p class="muted" style="font-size:.75rem;word-break:break-all">${esc(x.device)}</p>` : ''}
+      <button type="button" class="btn soft small" data-act="fb-del" data-id="${esc(x.id)}">Apagar</button></div>`).join('') : '<p>Nenhuma mensagem ainda.</p>'}
+    <button class="btn soft" data-act="close">Fechar</button>`);
 }
 function maybeAskLove() {
   if (tab !== 'home' || !S.onboarded || !$('#modal').hidden) return;
@@ -693,7 +720,10 @@ function login() {
     err(''); btn.disabled = true;
     try { await fn(); if (!$('#lg-err')) return; closeModal(); } catch (e) { if ($('#lg-err')) err(authMsg(e)); } finally { btn.disabled = false; }
   };
-  $('#lg-google').onclick = (e) => run(e.currentTarget, () => Cloud.signIn());
+  // Já baixa o Firebase: o botão do Google só libera quando estiver pronto (a janela do Google abre na hora do toque)
+  const g = $('#lg-google'), gHtml = g.innerHTML; g.disabled = true; g.textContent = 'Preparando o login…';
+  Cloud.init().then(() => { if (g.isConnected) { g.disabled = false; g.innerHTML = gHtml; } }).catch(() => { if (g.isConnected) { g.disabled = false; g.innerHTML = gHtml; err('Sem internet agora. Confira a conexão e tente de novo.'); } });
+  g.onclick = () => run(g, () => Cloud.signIn());
   $('#lg-in').onclick = (e) => run(e.currentTarget, () => Cloud.signInEmail(email(), pass()));
   $('#lg-up').onclick = (e) => { if (pass().length < 6) return err(AUTH_ERR['auth/weak-password']); run(e.currentTarget, () => Cloud.signUp(email(), pass())); };
   $('#lg-reset').onclick = async () => {

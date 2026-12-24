@@ -166,4 +166,5 @@ Quem quiser pode entrar **com Google** ou **criar conta com e-mail e senha** (Aj
 - `cloud.js`: login e sincronização. O SDK do Firebase só é baixado por quem toca em "Entrar".
 - `firestore.rules`: cada pessoa só lê e grava o próprio documento `users/{uid}`. Já estão aplicadas no console; se mudar, cole de novo em Firestore → Regras.
 - A configuração em `data.js` (`FIREBASE`) é pública por natureza; quem protege os dados são as regras.
+- **Feedback** (avaliar, problema, sugestão) fica salvo na coleção `feedback`. Qualquer pessoa envia; só contas listadas na coleção `admins` (editada apenas pelo console do Firebase) leem e apagam, pela "📥 Caixa de feedback" em Ajustes. Nenhum e-mail, id ou senha de administrador fica no código.
 - Para usar o login em outro domínio, adicione-o em Authentication → Configurações → Domínios autorizados.

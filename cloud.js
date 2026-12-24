@@ -14,14 +14,17 @@
       .then(() => {
         firebase.initializeApp(FIREBASE);
         // O login fica salvo no aparelho (persistência padrão do Firebase): não precisa entrar de novo
-        return new Promise((ok) => firebase.auth().onAuthStateChanged((u) => { user = u; ok(); Cloud.onUser?.(u); }));
+        return new Promise((ok) => firebase.auth().onAuthStateChanged((u) => { user = u; loaded = true; ok(); Cloud.onUser?.(u); }));
       })
       .catch((e) => { ready = null; throw e; }));
   }
 
+  // A janela do Google precisa abrir no mesmo instante do toque: o celular bloqueia (em silêncio) janelas
+  // abertas depois de uma espera. Por isso a tela de login já baixa o Firebase (init) e aqui não há await antes do popup.
+  let loaded = false;
   async function signIn() {
-    await init();
-    const p = new firebase.auth.GoogleAuthProvider();
+    if (!loaded) await init();
+    const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     try { await firebase.auth().signInWithPopup(p); } catch (e) {
       // App instalado no iPhone e navegadores que bloqueiam janelas: entra pela própria página
       if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) { sessionStorage.setItem('chama-auth', '1'); return firebase.auth().signInWithRedirect(p); }
@@ -38,6 +41,19 @@
   // Grava alguns segundos depois da última mudança (junta vários toques numa gravação só)
   const push = (state, now) => { clearTimeout(timer); const go = () => user && doc().set({ state: JSON.stringify(state), at: Date.now() }).catch(() => {}); now ? go() : (timer = setTimeout(go, 2500)); };
   const remove = () => doc().delete();
+  // Avaliações, problemas e sugestões: qualquer pessoa envia (com ou sem conta); só o administrador lê.
+  // Quem é administrador fica só no banco (coleção admins, fechada), nunca no código.
+  const fb = () => firebase.firestore().collection('feedback');
+  const sendFeedback = async (d) => { await init(); await fb().add({ ...d, uid: user ? user.uid : null }); };
+  let adminOf = null, admin = false;
+  const isAdmin = async () => {
+    if (!user) return false;
+    if (adminOf === user.uid) return admin;
+    try { await fb().limit(1).get(); admin = true; } catch (e) { admin = false; } // sem permissão = não é admin
+    adminOf = user.uid; return admin;
+  };
+  const listFeedback = async () => (await fb().orderBy('at', 'desc').limit(300).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const delFeedback = (id) => fb().doc(id).delete();
 
-  window.Cloud = { init, signIn, signUp, signInEmail, resetPass, signOut, pull, push, remove, get user() { return user; } };
+  window.Cloud = { sendFeedback, isAdmin, listFeedback, delFeedback, init, signIn, signUp, signInEmail, resetPass, signOut, pull, push, remove, get user() { return user; } };
 })();
