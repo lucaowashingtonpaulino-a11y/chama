@@ -196,11 +196,9 @@ function settingsView() {
   </form>
   ${sec('🎨', 'Aparência', `<div class="seg" role="radiogroup" aria-label="Aparência">${[['claro', '☀️ Claro'], ['escuro', '🌙 Escuro'], ['auto', '⚙️ Automático']].map(([k, t]) => `<button type="button" class="chip ${(S.theme || 'claro') === k ? 'on' : ''}" role="radio" aria-checked="${(S.theme || 'claro') === k}" data-act="theme" data-v="${k}">${t}</button>`).join('')}</div>
   <p class="muted">Automático segue o modo claro/escuro do celular.</p>`)}
-  ${sec('💾', 'Backup e dados', `<p class="muted">Guarde um arquivo com tudo ou leve para outro aparelho.</p>
-    <div class="row"><button class="btn soft small" data-act="export">⬇️ Exportar</button><button class="btn soft small" data-act="copy">📋 Copiar</button><label class="btn soft small" style="margin:0;text-align:center;color:var(--text)">⬆️ Importar<input type="file" accept="application/json" id="import" hidden></label></div>
-    <div class="row" style="margin-top:10px"><button class="btn soft small" data-act="sample">Ver exemplo</button><button class="btn soft small" data-act="reset">Apagar tudo</button></div>`)}
   <button type="button" class="btn soft" style="margin-top:14px" data-act="help">💬 Avaliar, sugerir ou contribuir</button>
   ${sec('📚', 'Fontes', sourcesHTML(false))}
+  <button type="button" class="link danger" data-act="reset">Apagar meus dados</button>
   <p class="muted" style="text-align:center">Chama — gratuito e de código aberto (MIT).</p>`;
 }
 
@@ -549,22 +547,11 @@ document.addEventListener('click', async (e) => {
   if (act === 'inbox') return inbox();
   if (act === 'fb-del') return Cloud.delFeedback(el.dataset.id).then(() => { el.closest('.fb-item').remove(); toast('Apagado.'); }).catch(() => toast('Não consegui apagar agora.'));
   if (act === 'logout') return ask('Sair da conta? Seu progresso continua neste aparelho e na sua conta.', 'Sair', () => Cloud.signOut());
-  if (act === 'reset') ask(`Apagar todos os dados deste aparelho${window.Cloud?.user ? ' e a cópia na sua conta' : ''}? Isso não pode ser desfeito (exporte um backup antes).`, 'Apagar tudo', () => { if (window.Cloud?.user) Cloud.remove().then(() => Cloud.signOut()).catch(() => {}); try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
-  if (act === 'export') {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
-    a.download = `chama-backup-${L.dayKey(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  if (act === 'copy') navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast('Backup copiado ✓ Cole num lugar seguro.'), () => toast('Não deu para copiar neste navegador.'));
+  if (act === 'reset') ask(`Apagar todos os dados deste aparelho${window.Cloud?.user ? ' e a cópia na sua conta' : ''}? Isso não pode ser desfeito.`, 'Apagar tudo', () => { if (window.Cloud?.user) Cloud.remove().then(() => Cloud.signOut()).catch(() => {}); try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
 });
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 's-plan') $('#s-plan-desc').textContent = NOTIF_PLANS[e.target.value].desc;
-  if (e.target.id !== 'import' || !e.target.files[0]) return;
-  e.target.files[0].text().then((txt) => {
-    const d = JSON.parse(txt);
-    if (d.v !== 1 || !d.lastUse || !Array.isArray(d.relapses)) throw new Error('formato');
-    S = { ...L.defaultState(), ...d }; save(); tab = 'home'; render(); toast('Backup importado ✓');
-  }).catch(() => toast('Arquivo inválido — use um backup exportado pelo Chama.'));
 });
 
 function onboardingView(add = false) {

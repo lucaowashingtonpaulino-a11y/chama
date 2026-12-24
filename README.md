@@ -18,7 +18,7 @@ App **gratuito e de código aberto** para acompanhar a jornada de parar de fumar
 - 📚 Conteúdo além do cigarro: Anna Lembke (*Nação Dopamina*), Johann Hari, Gabor Maté, Maia Szalavitz, entrevista motivacional, prevenção de recaída baseada em mindfulness, planos "se… então" (Gollwitzer), manejo de contingência, modelo I-PACE (pornografia, apostas, redes), Cochrane sobre jogo, NIDA
 - 🪟 Visual claro, no estilo Liquid Glass da Apple: vidro que refrata o fundo (Chrome/Android) e barra de abas no estilo do iPhone, com uma gota que desliza com efeito de mola e pode ser arrastada
 - 📱 Widgets: Android (tela inicial) e iPhone (tela inicial e tela de bloqueio), com o foguinho, os dias, a próxima meta e a economia
-- 🔒 Privacidade: os dados ficam **só no seu aparelho** (localStorage), sem conta e sem servidor. Dá para exportar/importar o backup em JSON
+- 🔒 Privacidade: sem conta, os dados ficam **só no seu aparelho** (localStorage). Com conta (Google ou e-mail), uma cópia só sua fica no Firebase e volta em qualquer celular.
 
 > ⚠️ Este app não substitui acompanhamento médico ou psicológico. No Brasil, o SUS oferece tratamento gratuito para parar de fumar (Disque Saúde **136**) e os CAPS AD atendem álcool e outras drogas. CVV: **188** (24h).
 
