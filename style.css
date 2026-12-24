@@ -46,6 +46,13 @@ main { padding: 0 16px; }
 .btn:focus-visible, .chip:focus-visible, .icon-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* Avaliação e Pix */
+.btn.google { margin-top: 12px; font-weight: 600; }
+.login { display: grid; gap: 6px; }
+.login .btn.google { width: 100%; }
+.login .or { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; color: var(--muted); font-size: 13px; }
+.login .or::before, .login .or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+.login .err { color: #d33; min-height: 1.2em; margin: 2px 0; font-size: 14px; }
+.login .link { background: none; border: 0; color: var(--muted); padding: 8px; font: inherit; text-decoration: underline; cursor: pointer; }
 .stars { display: flex; gap: 6px; }
 .stars button { font-size: 2rem; line-height: 1; background: none; color: var(--fill); padding: 2px; -webkit-text-stroke: 1px rgba(0, 0, 0, .12); }
 .stars button.on { color: #ffb800; }

@@ -372,5 +372,9 @@ const MASCOT_COLORS = ['#ff8a3d', '#ff5d8f', '#8a6bff', '#2ec4b6', '#ffc93c', '#
 // da pessoa já endereçado para cá; a chave Pix aparece em "Contribuir". Vazio = a opção avisa que ainda não está pronta.
 const CONTACT = { email: 'lucaswashingtonpaulino@gmail.com', pix: 'lucaswashingtonpaulino@gmail.com', version: '1.0.0' };
 
-const _D = { CONTACT, H, SOURCES, GENERAL_SOURCES, MODULES, FLAME_STAGES, GOALS, MASCOT_LINES, ACCESSORIES, MASCOT_COLORS, MASCOT_NAMES, NOTIF_PLANS, NOTIF_MSGS };
+// Login com Google: configuração do app web no Firebase (estes valores são públicos por natureza;
+// quem protege os dados são as regras em firestore.rules). Vazio = botão de login avisa que não está configurado.
+const FIREBASE = { apiKey: 'AIzaSyCwGzt4YeQSmAt1pmy4kGtXyQ5bBID2-Cg', authDomain: 'chama-app-6ac7a.firebaseapp.com', projectId: 'chama-app-6ac7a', appId: '1:288615813794:web:b7222f9f18126318863dfb' };
+
+const _D = { FIREBASE, CONTACT, H, SOURCES, GENERAL_SOURCES, MODULES, FLAME_STAGES, GOALS, MASCOT_LINES, ACCESSORIES, MASCOT_COLORS, MASCOT_NAMES, NOTIF_PLANS, NOTIF_MSGS };
 if (typeof module !== "undefined") module.exports = _D; else Object.assign(window, _D);

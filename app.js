@@ -12,7 +12,7 @@ function load() {
 }
 let S = load();
 let tab = 'home', calOffset = 0, line = null;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não consegui salvar neste navegador (armazenamento bloqueado).'); } afterSave(); };
+const save = () => { S.savedAt = Date.now(); if (window.Cloud?.user) Cloud.push(S); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não consegui salvar neste navegador (armazenamento bloqueado).'); } afterSave(); };
 const M = () => L.mod(S);
 const name = () => esc(S.mascot.name || 'Faísca');
 
@@ -30,9 +30,10 @@ function confetti() {
 function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; m.scrollTop = 0; }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); }
 // Diálogo próprio: confirm() é bloqueado em alguns navegadores/webviews.
-function ask(msg, yes, onYes) {
-  modal(`<div class="center" style="text-align:center"><p>${msg}</p><div class="row"><button class="btn soft" data-act="close">Cancelar</button><button class="btn primary" id="ask-yes">${yes}</button></div></div>`);
+function ask(msg, yes, onYes, no = 'Cancelar', onNo) {
+  modal(`<div class="center" style="text-align:center"><p>${msg}</p><div class="row"><button class="btn soft" id="ask-no">${no}</button><button class="btn primary" id="ask-yes">${yes}</button></div></div>`);
   $('#ask-yes').onclick = () => { closeModal(); onYes(); };
+  $('#ask-no').onclick = () => { closeModal(); onNo?.(); };
 }
 const loadSample = () => { S = L.sampleState(); save(); closeModal(); tab = 'home'; line = null; render(); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser.'); };
 
@@ -166,7 +167,7 @@ function namePicker(id) {
 function settingsView(onboarding) {
   const trig = L.triggers(S).map(([t, p]) => `${t} | ${p}`).join('\n');
   return `${onboarding ? `<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, 'none')}<h2 id="hello">Oi! Eu sou ${name()} 🔥</h2>
-    <p>Vou te acompanhar dia a dia. Sem bronca, sem julgamento — nenhum vício é vergonha. Seus dados ficam só neste aparelho.</p></div>` : '<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>'}
+    <p>Vou te acompanhar dia a dia. Sem bronca, sem julgamento — nenhum vício é vergonha. Seus dados ficam neste aparelho e, se você entrar na sua conta, numa cópia só sua.</p></div>` : '<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>'}
   ${onboarding ? '' : `<p class="label">Aparência</p><div class="seg" role="radiogroup" aria-label="Aparência">${[['claro', '☀️ Claro'], ['escuro', '🌙 Escuro'], ['auto', '⚙️ Automático']].map(([k, t]) => `<button type="button" class="chip ${(S.theme || 'claro') === k ? 'on' : ''}" role="radio" aria-checked="${(S.theme || 'claro') === k}" data-act="theme" data-v="${k}">${t}</button>`).join('')}</div>
   <p class="muted">Automático segue o modo claro/escuro do celular.</p>`}
   <form id="settings">
@@ -187,6 +188,9 @@ function settingsView(onboarding) {
     <button class="btn primary" style="margin-top:16px">${onboarding ? 'Começar minha ofensiva 🔥' : 'Salvar'}</button>
   </form>
   ${onboarding ? '<button class="btn soft" style="margin-top:10px" data-act="sample">Só quero ver com dados de exemplo</button>' : `
+  <div class="card"><h3>Sua conta</h3>${window.Cloud?.user
+    ? `<p>Conectado como <b>${esc(Cloud.user.email)}</b>. Seu progresso é salvo automaticamente na sua conta e volta quando você entrar em outro celular.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
+    : `<p class="muted">Entre com o Google ou com e-mail e senha para salvar seu progresso e não perder nada se trocar ou formatar o celular. É opcional.</p><button type="button" class="btn soft google" data-act="login">Entrar ou criar conta</button>`}</div>
   <div class="card"><h3>Backup</h3><p class="muted">Exporte um arquivo JSON para guardar ou levar para outro aparelho.</p>
     <div class="row"><button class="btn soft small" data-act="export">⬇️ Exportar</button><button class="btn soft small" data-act="copy">📋 Copiar</button><label class="btn soft small" style="margin:0;text-align:center;color:var(--text)">⬆️ Importar<input type="file" accept="application/json" id="import" hidden></label></div></div>
   <div class="card"><h3>Ajude o Chama</h3>
@@ -517,7 +521,9 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'trigreset') { $('#s-trig').value = L.mod(S).triggers.map(([t, p]) => `${t} | ${p}`).join('\n'); }
   if (act === 'sample') S.onboarded ? ask('Substituir seus dados pelos dados de exemplo?', 'Substituir', loadSample) : loadSample();
-  if (act === 'reset') ask('Apagar todos os dados deste aparelho? Isso não pode ser desfeito (exporte um backup antes).', 'Apagar tudo', () => { try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
+  if (act === 'login') return login();
+  if (act === 'logout') return ask('Sair da conta? Seu progresso continua neste aparelho e na sua conta.', 'Sair', () => Cloud.signOut());
+  if (act === 'reset') ask(`Apagar todos os dados deste aparelho${window.Cloud?.user ? ' e a cópia na sua conta' : ''}? Isso não pode ser desfeito (exporte um backup antes).`, 'Apagar tudo', () => { if (window.Cloud?.user) Cloud.remove().then(() => Cloud.signOut()).catch(() => {}); try { localStorage.removeItem(KEY); } catch (e) { /* sem armazenamento */ } S = L.defaultState(); onboard(); });
   if (act === 'export') {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
     a.download = `chama-backup-${L.dayKey(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -539,7 +545,8 @@ function onboardingView(add = false) {
   const upp = M().unitsPerPack > 1;
   return wizShell('settings', add ? 'Acender essa ofensiva 🔥' : 'Começar minha ofensiva 🔥', [
     `${add ? '' : `<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, 'none')}<h2 id="hello">Oi! Eu sou ${name()} 🔥</h2>
-     <p>Vou te acompanhar dia a dia, sem bronca e sem julgamento. Seus dados ficam só neste aparelho.</p></div>`}
+     <p>Vou te acompanhar dia a dia, sem bronca e sem julgamento. Seus dados ficam neste aparelho.</p>
+     <button type="button" class="btn soft google" data-act="login">Já usei o Chama: entrar na minha conta</button></div>`}
      <h2 class="q">${add ? 'Qual outro vício você quer superar?' : 'Do que você quer se livrar?'}</h2>
      <select id="s-mod" aria-label="Do que você quer se livrar">${Object.entries(MODULES).map(([k, m]) => `<option value="${k}" ${k === S.module ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}</select>
      <div id="w-custom" ${S.module === 'custom' ? '' : 'hidden'}><label for="s-custom">Qual é o hábito? (ex.: vape, maconha, roer unha)</label><input id="s-custom" maxlength="30" value="${esc(S.customName || '')}" ${S.module === 'custom' ? 'required' : ''}></div>
@@ -629,6 +636,66 @@ function applyTheme() {
 }
 darkMQ.addEventListener('change', applyTheme);
 applyTheme();
+
+// ---------- Login com Google e progresso na conta (cloud.js) ----------
+const GOOGLE_G = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+// Mensagens do Firebase em português (as mais comuns)
+const AUTH_ERR = {
+  'auth/invalid-email': 'Esse e-mail não parece certo.',
+  'auth/missing-password': 'Digite a senha.',
+  'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
+  'auth/email-already-in-use': 'Já existe uma conta com esse e-mail. Toque em "Entrar".',
+  'auth/invalid-credential': 'E-mail ou senha errados.',
+  'auth/wrong-password': 'E-mail ou senha errados.',
+  'auth/user-not-found': 'Não achei conta com esse e-mail. Toque em "Criar conta".',
+  'auth/too-many-requests': 'Muitas tentativas. Espere um pouco e tente de novo.',
+  'auth/network-request-failed': 'Sem internet. Confira a conexão e tente de novo.',
+};
+const authMsg = (e) => AUTH_ERR[e?.code] || 'Não consegui agora. Confira a internet e tente de novo.';
+// Tela de login: Google ou e-mail e senha (criar conta / entrar / esqueci a senha)
+function login() {
+  modal(`<div class="login"><h2>Salvar meu progresso</h2>
+    <p class="muted">Entre para não perder nada se trocar ou formatar o celular.</p>
+    <button type="button" class="btn soft google" id="lg-google">${GOOGLE_G} Continuar com Google</button>
+    <div class="or"><span>ou com e-mail</span></div>
+    <label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="email" inputmode="email" maxlength="120">
+    <label for="lg-pass">Senha</label><input id="lg-pass" type="password" autocomplete="current-password" minlength="6" maxlength="100">
+    <p class="err" id="lg-err" role="alert" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn soft" id="lg-up">Criar conta</button><button type="button" class="btn primary" id="lg-in">Entrar</button></div>
+    <button type="button" class="link" id="lg-reset">Esqueci a senha</button>
+    <button type="button" class="link" data-act="close">Agora não</button></div>`);
+  const err = (m) => { $('#lg-err').textContent = m; }, email = () => $('#lg-email').value.trim(), pass = () => $('#lg-pass').value;
+  const run = async (btn, fn) => {
+    err(''); btn.disabled = true;
+    try { await fn(); if (!$('#lg-err')) return; closeModal(); } catch (e) { if ($('#lg-err')) err(authMsg(e)); } finally { btn.disabled = false; }
+  };
+  $('#lg-google').onclick = (e) => run(e.currentTarget, () => Cloud.signIn());
+  $('#lg-in').onclick = (e) => run(e.currentTarget, () => Cloud.signInEmail(email(), pass()));
+  $('#lg-up').onclick = (e) => { if (pass().length < 6) return err(AUTH_ERR['auth/weak-password']); run(e.currentTarget, () => Cloud.signUp(email(), pass())); };
+  $('#lg-reset').onclick = async () => {
+    if (!email()) return err('Digite seu e-mail acima e toque de novo em "Esqueci a senha".');
+    try { await Cloud.resetPass(email()); err(''); toast('Se houver conta com esse e-mail, chegou um link para criar uma senha nova.'); } catch (e) { err(authMsg(e)); }
+  };
+}
+// Usa o progresso da conta neste aparelho (sem mandar de volta para a nuvem)
+function useRemote(remote) {
+  S = { ...L.defaultState(), ...remote, cloud: 1, theme: S.theme };
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem armazenamento */ }
+  closeModal(); tab = 'home'; applyTheme(); render(); toast(`Progresso recuperado! Bem-vindo de volta. ${name()} sentiu sua falta 🔥`);
+}
+Cloud.onUser = async (u) => {
+  const was = S.cloud;
+  if (!u) { if (was) { S.cloud = 0; save(); toast('Você saiu da conta. O progresso continua neste aparelho.'); } if (tab === 'settings') render(); return; }
+  let remote = null;
+  try { remote = await Cloud.pull(); } catch (e) { return toast('Entrei na sua conta, mas não consegui ler o progresso salvo. Tente de novo mais tarde.'); }
+  if (!remote?.onboarded) { S.cloud = 1; save(); Cloud.push(S, true); if (!was) toast('Conectado! Seu progresso agora é salvo na sua conta ✓'); }
+  else if (!S.onboarded) useRemote(remote); // aparelho novo: só recupera
+  else if (was) { if ((remote.savedAt || 0) > (S.savedAt || 0)) useRemote(remote); else Cloud.push(S, true); } // mais novo vence
+  else ask(`Sua conta já tem um progresso salvo (${L.streakDays(remote, Date.now())} dias de ofensiva). Qual você quer usar?`, 'O da conta', () => useRemote(remote), 'O deste aparelho', () => { S.cloud = 1; save(); Cloud.push(S, true); toast('Pronto: o progresso deste aparelho foi salvo na sua conta ✓'); });
+  if (tab === 'settings') render();
+};
+// Quem já entrou antes: conecta em segundo plano, depois da tela aparecer
+if (S.cloud) setTimeout(() => Cloud.init().catch(() => {}), 1500);
 
 // Arrastar para o lado: a tela acompanha o dedo e desliza para a próxima, na ordem do menu de baixo.
 // Só transform (leve). #view tem touch-action: pan-y, então a rolagem vertical continua com o navegador.

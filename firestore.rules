@@ -1,0 +1,12 @@
+rules_version = '2';
+// Cada pessoa só lê, grava e apaga o próprio progresso (users/{seu uid}). Nada mais é acessível.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['state', 'at'])
+        && request.resource.data.state is string && request.resource.data.state.size() < 500000;
+    }
+  }
+}

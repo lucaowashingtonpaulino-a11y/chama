@@ -158,3 +158,12 @@ const CONTACT = { email: 'seu-email@exemplo.com', pix: 'sua-chave-pix', version:
 ```
 
 Sem servidor: avaliações e relatos abrem o app de e-mail da pessoa com a mensagem pronta, e ela decide se envia. Enquanto estiver vazio, as opções avisam que ainda não foram configuradas.
+
+## Conta e progresso na nuvem (opcional)
+
+Quem quiser pode entrar **com Google** ou **criar conta com e-mail e senha** (Ajustes → Sua conta). O progresso é salvo no Firebase (projeto `chama-app-6ac7a`, banco em São Paulo) e volta ao entrar em outro celular. Sem login, tudo continua só no aparelho.
+
+- `cloud.js`: login e sincronização. O SDK do Firebase só é baixado por quem toca em "Entrar".
+- `firestore.rules`: cada pessoa só lê e grava o próprio documento `users/{uid}`. Já estão aplicadas no console; se mudar, cole de novo em Firestore → Regras.
+- A configuração em `data.js` (`FIREBASE`) é pública por natureza; quem protege os dados são as regras.
+- Para usar o login em outro domínio, adicione-o em Authentication → Configurações → Domínios autorizados.
