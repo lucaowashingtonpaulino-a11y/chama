@@ -814,4 +814,14 @@ LN?.addListener('localNotificationActionPerformed', (a) => { if (a.notification.
 afterSave();
 setInterval(updateCounter, 1000);
 setInterval(checkNotifications, 30000); checkNotifications();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Atualização: o app fica aberto em segundo plano no celular e não recarregava, mostrando a versão antiga.
+// Agora procura versão nova ao voltar para a tela e, quando ela assume, recarrega uma vez (sem atrapalhar uma janela aberta).
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const hadSW = !!navigator.serviceWorker.controller;
+  let pending = false;
+  const reloadNow = () => { if ($('#modal').hidden) location.reload(); else pending = true; };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) reloadNow(); });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (pending) return location.reload(); reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
