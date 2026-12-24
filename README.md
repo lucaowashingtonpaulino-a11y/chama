@@ -6,7 +6,7 @@ App **gratuito e de código aberto** para acompanhar a jornada de parar de fumar
 
 - ➕ Vários vícios ao mesmo tempo: cada um com a sua ofensiva, troca rápida no topo da tela inicial e uma **ofensiva geral** (dias seguidos sem nenhum deles)
 - ⭐ Avaliação, 🐞 relato de problema (abre o e-mail da pessoa já preenchido) e 💛 contribuição por Pix, em Ajustes → "Ajude o Chama"
-- 🔥 Foguinho de partículas que evolui aos poucos, dia a dia: amarelinho → laranja → vermelho → azul (30–120 dias) → roxo (200 dias) → cósmico (1 ano) → estelar (2 anos) → dourado (3 anos) → lendário (5 anos). Reage ao toque: passar o dedo faz vento, tocar solta uma labareda. Leve: pausa fora da tela e reduz as partículas sozinho em celulares mais simples
+- 🔥 Foguinho de partículas que evolui aos poucos, dia a dia: amarelinho → laranja → vermelho → azul (30–120 dias) → roxo (200 dias) → cósmico (1 ano) → estelar (2 anos) → dourado (3 anos) → lendário (5 anos). Reage ao toque: passar o dedo faz vento, tocar solta uma labareda. Leve: a chama é gravada uma vez como animação em loop e depois só repetida (1 desenho por quadro), e pausa fora da tela
 - 🐣 Mascote: a pessoa **escolhe o nome** logo no início (veja a lista abaixo) e também a cor e os acessórios. Alguns acessórios só abrem com a ofensiva
 - ✅ Check-in diário honesto. Na recaída, uma pergunta por tela: quantidade (tragos, cigarros ou maços), hora, gatilho, intensidade, o que aconteceu e o que fazer no lugar
 - 🫁 "Seu corpo se recuperando": linha do tempo baseada em evidências (OMS, NHS, CDC, INCA), com fontes

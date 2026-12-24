@@ -17,8 +17,7 @@ body::before { content: ""; position: fixed; inset: -20%; z-index: -1; backgroun
   radial-gradient(34% 30% at 88% 28%, #dcd3ff, transparent 70%),
   radial-gradient(44% 38% at 50% 98%, #cfe6ff, transparent 70%),
   radial-gradient(28% 24% at 8% 72%, #ffd6e6, transparent 70%), var(--bg);
-  filter: blur(30px); animation: drift 30s ease-in-out infinite alternate; }
-@keyframes drift { to { transform: translate(3%, -3%) rotate(6deg) scale(1.05); } }
+  filter: blur(30px); } /* parado de propósito: fundo que se mexe faz todo vidro recalcular o desfoque a cada quadro */
 .card, .tile, .bubble, .medal, .icon-btn, .btn.soft, .chip, .tabs, .modal .sheet, .toast, .top, .name-opt {
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 body { max-width: 560px; margin: 0 auto; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }

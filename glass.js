@@ -8,7 +8,8 @@
   const chromium = /(Chrome|Chromium|Edg|SamsungBrowser)\/\d+/.test(ua) && !/Firefox\//.test(ua);
   if (!chromium || matchMedia('(prefers-reduced-transparency: reduce)').matches) return;
 
-  const SEL = '.card, .tile, .tabs, .btn.soft, .icon-btn, .stage, .bubble, .medal, .name-opt, .chip:not(.on), .modal .sheet, .toast';
+  // Só nos elementos que flutuam: a refração em dezenas de cartões travava a rolagem em celular simples (os cartões seguem com desfoque)
+  const SEL = '.tabs, .icon-btn, .modal .sheet, .toast';
   const NS = 'http://www.w3.org/2000/svg';
   const host = document.createElementNS(NS, 'svg');
   host.setAttribute('aria-hidden', 'true');

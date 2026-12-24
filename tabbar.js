@@ -74,13 +74,14 @@
   bar.addEventListener('pointermove', (e) => {
     if (!p.dragging) return;
     const dx = e.clientX - g.downX;
-    if (!g.moved) { if (Math.abs(dx) <= 3) return; g.moved = true; }
+    // Folga de 10 px: o dedo sempre treme um pouco; com 3 px, toques viravam arrasto e iam para a aba vizinha
+    if (!g.moved) { if (Math.abs(dx) <= 10) return; g.moved = true; }
     p.tx = rubber(g.startX + dx, center(0), center(n - 1)); loop();
   });
   const up = () => {
     if (!p.dragging) return;
     p.dragging = false;
-    const tap = !g.moved && performance.now() - g.downT < 240;
+    const tap = !g.moved; // toque demorado também conta: muita gente encosta o dedo devagar
     const i = nearest(g.moved ? p.tx + p.vx * 0.03 : p.tx);
     if (tap) commit(i, true); else { p.tl = 0; commit(i, false); }
   };
