@@ -11,7 +11,7 @@ function load() {
   return L.defaultState();
 }
 let S = load();
-let tab = 'home', calOffset = 0, line = null;
+let tab = 'home', calOffset = 0, line = null, needProfile = false;
 const save = () => { S.savedAt = Date.now(); if (window.Cloud?.user) Cloud.push(S); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não consegui salvar neste navegador (armazenamento bloqueado).'); } afterSave(); };
 const M = () => L.mod(S);
 const name = () => esc(S.mascot.name || 'Faísca');
@@ -28,7 +28,7 @@ function confetti() {
   }
 }
 function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; m.scrollTop = 0; }
-function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); sosEntry = null; if (!S.onboarded) { if (tab !== 'home') { tab = 'home'; render(); } onboard(); } } // sem cadastro, fechar uma janela volta para as boas-vindas (senão a tela fica vazia)
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; clearInterval(sosTimer); sosEntry = null; if (needProfile && window.Cloud?.user) { needProfile = false; return profileForm(); } if (!S.onboarded) { if (tab !== 'home') { tab = 'home'; render(); } onboard(); } } // sem cadastro, fechar uma janela volta para as boas-vindas (senão a tela fica vazia)
 // Diálogo próprio: confirm() é bloqueado em alguns navegadores/webviews.
 function ask(msg, yes, onYes, no = 'Cancelar', onNo) {
   modal(`<div class="center" style="text-align:center"><p>${msg}</p><div class="row"><button class="btn soft" id="ask-no">${no}</button><button class="btn primary" id="ask-yes">${yes}</button></div></div>`);
@@ -172,7 +172,7 @@ const sec = (icon, title, body, open = false) => `<details class="card sec"${ope
 function settingsView() {
   const trig = L.triggers(S).map(([t, p]) => `${t} | ${p}`).join('\n');
   const acct = window.Cloud?.user
-    ? `<p>Conectado como <b>${esc(Cloud.user.email)}</b>. Seu progresso é salvo sozinho na sua conta.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
+    ? `<p>Conectado como <b>${esc(Cloud.profile?.name || Cloud.user.email)}</b>${Cloud.profile ? ` <span class="muted">@${esc(Cloud.profile.username)}</span>` : ''}. Seu progresso é salvo sozinho na sua conta.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
     : `<p class="muted">Entre para salvar seu progresso e não perder nada se trocar de celular. É opcional.</p><button type="button" class="btn soft google" data-act="login">Entrar ou criar conta</button>`;
   return `<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>
   <div class="card" id="acct"><h3>👤 Sua conta</h3>${acct}</div>
@@ -702,6 +702,8 @@ const AUTH_ERR = {
   'auth/user-not-found': 'Não achei conta com esse e-mail. Toque em "Criar conta".',
   'auth/too-many-requests': 'Muitas tentativas. Espere um pouco e tente de novo.',
   'auth/network-request-failed': 'Sem internet. Confira a conexão e tente de novo.',
+  'chama/no-user': 'Não achei esse nome de usuário.',
+  'chama/username-taken': 'Esse nome de usuário já está em uso. Escolha outro.',
 };
 const authMsg = (e) => AUTH_ERR[e?.code] || 'Não consegui agora. Confira a internet e tente de novo.';
 const EYE = (on) => on ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2.1 3.5 3.5 2.1l18.4 18.4-1.4 1.4-3.2-3.2A11 11 0 0 1 12 20C6.5 20 2.4 16.2 1 12c.6-1.8 1.8-3.6 3.4-5.1L2.1 3.5zm5.7 5.7A5 5 0 0 0 14.8 16l-1.6-1.6a3 3 0 0 1-3.6-3.6L7.8 9.2zM12 4c5.5 0 9.6 3.8 11 8-.5 1.5-1.4 3-2.6 4.2l-2.9-2.9A5 5 0 0 0 10.7 7.5L8.6 5.4C9.7 4.5 10.8 4 12 4z"/></svg>' : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 4c5.5 0 9.6 3.8 11 8-1.4 4.2-5.5 8-11 8S2.4 16.2 1 12c1.4-4.2 5.5-8 11-8zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg>';
@@ -709,14 +711,64 @@ const EYE = (on) => on ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-h
 const passProblem = (p) => p.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.' : !/[A-Za-zÀ-ÿ]/.test(p) || !/\d/.test(p) ? 'A senha precisa ter pelo menos uma letra e um número.' : '';
 const pwField = (id, label, ac) => `<label for="${id}">${label}</label><div class="pw"><input id="${id}" type="password" autocomplete="${ac}" maxlength="100"><button type="button" class="eye" data-for="${id}" aria-label="Mostrar senha" aria-pressed="false">${EYE(false)}</button></div>`;
 // Tela de login: Google ou e-mail e senha (criar conta / entrar / esqueci a senha)
+// ---------- Perfil: nome completo, nascimento e nome de usuário (único) ----------
+const profFields = () => `<label for="pf-name">Nome completo</label><input id="pf-name" autocomplete="name" maxlength="80">
+  <label for="pf-birth">Data de nascimento</label><input id="pf-birth" type="date" min="1900-01-01" max="${L.dayKey(Date.now())}">
+  <label for="pf-user">Nome de usuário (para entrar)</label><input id="pf-user" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="20" placeholder="ex.: lucas.silva">
+  <p class="muted" id="pf-user-st" style="margin:2px 0 0" aria-live="polite">Letras minúsculas, números, ponto ou _ (3 a 20).</p>`;
+function readProfile() {
+  const name = $('#pf-name').value.trim().replace(/\s+/g, ' '), birth = $('#pf-birth').value, username = Cloud.normUser($('#pf-user').value);
+  if (name.length < 3 || !name.includes(' ')) return { bad: 'Digite o nome completo (nome e sobrenome).' };
+  if (!birth || birth < '1900-01-01' || birth >= L.dayKey(Date.now())) return { bad: 'Confira a data de nascimento.' };
+  if (!/^[a-z0-9._]{3,20}$/.test(username)) return { bad: 'Nome de usuário: 3 a 20 letras minúsculas, números, ponto ou _.' };
+  return { p: { name, birth, username } };
+}
+// Mostra na hora se o nome de usuário está livre
+function bindUserCheck() {
+  let t = 0; const st = $('#pf-user-st');
+  $('#pf-user').oninput = (e) => {
+    clearTimeout(t); const u = Cloud.normUser(e.target.value);
+    if (e.target.value !== u) e.target.value = u;
+    if (!/^[a-z0-9._]{3,20}$/.test(u)) { st.textContent = 'Letras minúsculas, números, ponto ou _ (3 a 20).'; st.style.color = ''; return; }
+    st.textContent = 'Verificando…'; st.style.color = '';
+    t = setTimeout(() => Cloud.userFree(u).then((ok) => { if (Cloud.normUser($('#pf-user')?.value) !== u) return; st.textContent = ok ? `✓ @${u} está disponível` : `✗ @${u} já está em uso`; st.style.color = ok ? '#1a9b4b' : '#d33'; }).catch(() => { st.textContent = ''; }), 400);
+  };
+}
+// Nome de usuário → e-mail da conta (para entrar com o nome)
+async function toEmail(id) {
+  if (id.includes('@') && !id.startsWith('@')) return id;
+  const e = await Cloud.emailFor(id); if (!e) throw { code: 'chama/no-user' }; return e;
+}
+// Quem entrou sem perfil (pelo Google, por exemplo) completa uma vez
+function profileForm(msg = '') {
+  modal(`<div class="login"><h2>Complete seu cadastro</h2><p class="muted">Só você vê esses dados. O nome de usuário serve para entrar no Chama.</p>
+    ${profFields()}<p class="err" id="lg-err" role="alert" aria-live="polite">${esc(msg)}</p>
+    <button type="button" class="btn primary" id="pf-save">Salvar</button><button type="button" class="link" data-act="logout">Sair da conta</button></div>`);
+  bindUserCheck();
+  $('#pf-save').onclick = async (e) => {
+    const r = readProfile(); if (r.bad) return ($('#lg-err').textContent = r.bad);
+    e.currentTarget.disabled = true;
+    try { await Cloud.saveProfile(r.p); closeModal(); toast('Cadastro completo ✓'); if (tab === 'settings') render(); }
+    catch (er) { if ($('#lg-err')) $('#lg-err').textContent = authMsg(er); } finally { if ($('#pf-save')) $('#pf-save').disabled = false; }
+  };
+}
+// Depois de entrar: se ainda não tem perfil, pede (assim que não houver outra janela aberta)
+function ensureProfile() {
+  if (!window.Cloud?.user || Cloud.creating) return;
+  Cloud.getProfile().then((p) => {
+    if (!p) { if ($('#modal').hidden) profileForm(); else needProfile = true; }
+    if (tab === 'settings') render();
+  }).catch(() => {});
+}
 // Entrar (quem já tem conta: senha uma vez) e Criar conta (janela própria: senha 2 vezes + regras)
 function login(mode = 'in', mail = '') {
   const up = mode === 'up';
   modal(`<div class="login"><h2>${up ? 'Criar conta' : 'Salvar meu progresso'}</h2>
-    <p class="muted">${up ? 'Seu progresso fica salvo na sua conta e volta em qualquer celular.' : 'Entre para não perder nada se trocar ou formatar o celular.'}</p>
+    <p class="muted">${up ? 'Seu progresso fica salvo na sua conta e volta em qualquer celular.' : 'Entre para não perder nada se trocar ou formatar o celular.'} Nome e nascimento só você vê; quem faz o Chama vê apenas números anônimos (como dias de ofensiva).</p>
     <button type="button" class="btn soft google" id="lg-google">${GOOGLE_G} Continuar com Google</button>
     <div class="or"><span>ou com e-mail</span></div>
-    <label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="email" inputmode="email" maxlength="120" value="${esc(mail)}">
+    ${up ? profFields() : ''}
+    <label for="lg-email">${up ? 'E-mail' : 'E-mail ou nome de usuário'}</label><input id="lg-email" type="${up ? 'email' : 'text'}" autocapitalize="none" autocomplete="${up ? 'email' : 'username'}" inputmode="email" maxlength="120" value="${esc(mail)}">
     ${pwField('lg-pass', 'Senha', up ? 'new-password' : 'current-password')}
     ${up ? `${pwField('lg-pass2', 'Repetir a senha', 'new-password')}<p class="muted" style="margin:2px 0 0">Mínimo 8 caracteres, com letra e número.</p>` : ''}
     <p class="err" id="lg-err" role="alert" aria-live="polite"></p>
@@ -740,15 +792,21 @@ function login(mode = 'in', mail = '') {
     b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', show ? 'Esconder senha' : 'Mostrar senha');
   });
   $('#lg-go').onclick = (e) => {
-    if (!up) return run(e.currentTarget, () => Cloud.signInEmail(email(), pass()));
+    if (!up) return run(e.currentTarget, async () => Cloud.signInEmail(await toEmail(email()), pass()));
+    const pr = readProfile(); if (pr.bad) return err(pr.bad);
     const bad = passProblem(pass()); if (bad) return err(bad);
     if (pass() !== $('#lg-pass2').value) return err('As duas senhas não são iguais.');
-    run(e.currentTarget, () => Cloud.signUp(email(), pass()));
+    run(e.currentTarget, async () => {
+      if (!(await Cloud.userFree(pr.p.username))) throw { code: 'chama/username-taken' };
+      try { await Cloud.signUp(email(), pass(), pr.p); toast(`Conta criada! Bem-vindo, ${esc(pr.p.name.split(' ')[0])} 🔥`); }
+      catch (er) { if (er.code === 'chama/username-taken' && Cloud.user) { needProfile = false; return profileForm(authMsg(er)); } throw er; } // conta criada, só o nome foi pego: escolhe outro
+    });
   };
-  $('#lg-swap').onclick = () => login(up ? 'in' : 'up', email()); // leva o e-mail já digitado
+  $('#lg-swap').onclick = () => login(up ? 'in' : 'up', email().includes('@') ? email() : ''); // leva o e-mail já digitado
+  if (up) bindUserCheck();
   if (!up) $('#lg-reset').onclick = async () => {
     if (!email()) return err('Digite seu e-mail acima e toque de novo em "Esqueci a senha".');
-    try { await Cloud.resetPass(email()); err(''); toast('Se houver conta com esse e-mail, chegou um link para criar uma senha nova.'); } catch (e) { err(authMsg(e)); }
+    try { await Cloud.resetPass(await toEmail(email())); err(''); toast('Se houver conta com esse e-mail, chegou um link para criar uma senha nova.'); } catch (e) { err(authMsg(e)); }
   };
   // Enter no teclado do celular = botão principal
   $('#modal').querySelectorAll('input').forEach((i) => i.onkeydown = (e) => { if (e.key === 'Enter') $('#lg-go').click(); });
@@ -769,6 +827,7 @@ Cloud.onUser = async (u) => {
   else if (was) { if ((remote.savedAt || 0) > (S.savedAt || 0)) useRemote(remote); else Cloud.push(S, true); } // mais novo vence
   else ask(`Sua conta já tem um progresso salvo (${L.streakDays(remote, Date.now())} dias de ofensiva). Qual você quer usar?`, 'O da conta', () => useRemote(remote), 'O deste aparelho', () => { S.cloud = 1; save(); Cloud.push(S, true); toast('Pronto: o progresso deste aparelho foi salvo na sua conta ✓'); });
   if (tab === 'settings') render();
+  ensureProfile();
 };
 // Quem já entrou antes: conecta em segundo plano, depois da tela aparecer
 // (ou voltando do login do Google pela própria página: o celular saiu do app e voltou)
