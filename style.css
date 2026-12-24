@@ -50,9 +50,19 @@ main { padding: 0 16px; }
 /* Avaliação e Pix */
 .btn.google { margin-top: 12px; font-weight: 600; }
 .login { display: grid; gap: 6px; }
+/* Ajustes em seções (details): toque no título abre/fecha */
+.sec { padding: 0; }
+.sec > summary { list-style: none; cursor: pointer; padding: 16px 18px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::after { content: '›'; margin-left: auto; font-size: 1.4rem; line-height: 1; color: var(--muted); transition: transform .2s; }
+.sec[open] > summary::after { transform: rotate(90deg); }
+.sec-body { padding: 0 18px 18px; }
 .login .btn.google { width: 100%; }
 .login .or { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; color: var(--muted); font-size: 13px; }
 .login .or::before, .login .or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+.login .pw { position: relative; }
+.login .pw input { width: 100%; padding-right: 48px; }
+.login .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; color: var(--muted); border-radius: 50%; cursor: pointer; }
 .login .err { color: #d33; min-height: 1.2em; margin: 2px 0; font-size: 14px; }
 .login .link { background: none; border: 0; color: var(--muted); padding: 8px; font: inherit; text-decoration: underline; cursor: pointer; }
 .stars { display: flex; gap: 6px; }

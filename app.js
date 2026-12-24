@@ -93,9 +93,9 @@ function bodyView() {
   ${sourcesHTML()}`;
 }
 
-function sourcesHTML() {
+function sourcesHTML(card = true) {
   const keys = [...M().sources, ...GENERAL_SOURCES];
-  return `<div class="card"><h3>📚 Fontes</h3><p class="muted">Este app não substitui acompanhamento médico ou psicológico.</p><ul class="muted">${keys.map((k) => `<li><a href="${SOURCES[k][1]}" target="_blank" rel="noopener">${esc(SOURCES[k][0])}</a></li>`).join('')}</ul></div>`;
+  return `<div${card ? ' class="card"' : ''}>${card ? '<h3>📚 Fontes</h3>' : ''}<p class="muted">Este app não substitui acompanhamento médico ou psicológico.</p><ul class="muted">${keys.map((k) => `<li><a href="${SOURCES[k][1]}" target="_blank" rel="noopener">${esc(SOURCES[k][0])}</a></li>`).join('')}</ul></div>`;
 }
 
 function triggersView() {
@@ -167,43 +167,41 @@ function namePicker(id) {
   <p class="muted">Pode trocar quando quiser em Conquistas. Evitamos nomes como "Fuminho" ou "Brasinha" para não lembrar o cigarro.</p>`;
 }
 
-function settingsView(onboarding) {
+// Ajustes: conta no topo e o resto em seções que abrem com um toque (só uma coisa por vez na tela)
+const sec = (icon, title, body, open = false) => `<details class="card sec"${open ? ' open' : ''}><summary>${icon} ${title}</summary><div class="sec-body">${body}</div></details>`;
+function settingsView() {
   const trig = L.triggers(S).map(([t, p]) => `${t} | ${p}`).join('\n');
-  return `${onboarding ? `<div class="center" style="text-align:center">${mascotSVG('happy', S.mascot.color, 'none')}<h2 id="hello">Oi! Eu sou ${name()} 🔥</h2>
-    <p>Vou te acompanhar dia a dia. Sem bronca, sem julgamento — nenhum vício é vergonha. Seus dados ficam neste aparelho e, se você entrar na sua conta, numa cópia só sua.</p></div>` : '<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>'}
-  ${onboarding ? '' : `<p class="label">Aparência</p><div class="seg" role="radiogroup" aria-label="Aparência">${[['claro', '☀️ Claro'], ['escuro', '🌙 Escuro'], ['auto', '⚙️ Automático']].map(([k, t]) => `<button type="button" class="chip ${(S.theme || 'claro') === k ? 'on' : ''}" role="radio" aria-checked="${(S.theme || 'claro') === k}" data-act="theme" data-v="${k}">${t}</button>`).join('')}</div>
-  <p class="muted">Automático segue o modo claro/escuro do celular.</p>`}
+  const acct = window.Cloud?.user
+    ? `<p>Conectado como <b>${esc(Cloud.user.email)}</b>. Seu progresso é salvo sozinho na sua conta.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
+    : `<p class="muted">Entre para salvar seu progresso e não perder nada se trocar de celular. É opcional.</p><button type="button" class="btn soft google" data-act="login">Entrar ou criar conta</button>`;
+  return `<div class="head-row"><h2>Ajustes</h2><button type="button" class="icon-btn" data-tab="home" aria-label="Fechar ajustes e voltar ao início">✕</button></div>
+  <div class="card" id="acct"><h3>👤 Sua conta</h3>${acct}</div>
   <form id="settings">
+    ${sec('🔥', `Meu vício: ${esc(M().name)}`, `
     <label for="s-mod">Do que você quer se livrar?</label>
     <select id="s-mod">${Object.entries(MODULES).map(([k, m]) => `<option value="${k}" ${k === S.module ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}</select>
     <div id="w-custom" ${S.module === 'custom' ? '' : 'hidden'}><label for="s-custom">Qual é o hábito? (ex.: vape, maconha, roer unha)</label><input id="s-custom" maxlength="30" value="${esc(S.customName || '')}" ${S.module === 'custom' ? 'required' : ''}></div>
-    <label for="s-last">Data e hora do último uso (último cigarro)</label><input id="s-last" type="datetime-local" value="${toLocalInput(S.lastUse)}" required>
+    <label for="s-last">Data e hora do último uso</label><input id="s-last" type="datetime-local" value="${toLocalInput(S.lastUse)}" required>
     <div class="row"><div><label for="s-upd" id="l-upd">${esc(M().perDayLabel)}</label><input id="s-upd" type="number" min="0" step="0.5" value="${S.unitsPerDay}"></div>
       <div><label for="s-upp">Unidades por maço</label><input id="s-upp" type="number" min="1" value="${S.unitsPerPack}"></div></div>
     <label for="s-price" id="l-price">${esc(M().packLabel)}</label><input id="s-price" type="number" min="0" step="0.01" value="${S.packPrice}">
     <label for="s-reason">Meu motivo para parar</label><textarea id="s-reason" placeholder="Ex.: quero ter fôlego para jogar bola com meus filhos">${esc(S.reason)}</textarea>
-    ${onboarding ? namePicker('s-mname') : `
-    ${notifSettings()}
+    ${S.others?.length ? `<button type="button" class="btn soft small" style="margin-top:10px" data-act="rmhabit">Parar de acompanhar ${esc(M().name)}</button>` : ''}`)}
+    ${sec('🔔', 'Notificações', `${notifSettings()}
     <label for="s-rem">Lembrete diário de check-in</label><input id="s-rem" type="time" value="${S.reminder}">
-    <p class="muted">${LN ? 'As mensagens ficam agendadas e chegam mesmo com o app fechado.' : 'No navegador, as mensagens chegam quando o app está aberto ou foi usado há pouco. Instale a versão de celular para recebê-las com o app fechado.'}</p>
-    <label for="s-trig">Gatilhos e planos — um por linha, no formato <i>gatilho | plano</i></label><textarea id="s-trig" style="min-height:180px">${esc(trig)}</textarea>
-    <button type="button" class="btn soft small" data-act="trigreset">Restaurar gatilhos do módulo</button>`}
-    <button class="btn primary" style="margin-top:16px">${onboarding ? 'Começar minha ofensiva 🔥' : 'Salvar'}</button>
+    <p class="muted">${LN ? 'As mensagens chegam mesmo com o app fechado.' : 'No navegador, as mensagens chegam com o app aberto ou usado há pouco.'}</p>`)}
+    ${sec('🎯', 'Gatilhos e planos', `<p class="muted">Um por linha: <i>gatilho | plano</i></p><textarea id="s-trig" aria-label="Gatilhos e planos" style="min-height:180px">${esc(trig)}</textarea>
+    <button type="button" class="btn soft small" data-act="trigreset">Restaurar os sugeridos</button>`)}
+    <button class="btn primary" style="margin-top:4px">Salvar</button>
   </form>
-  ${onboarding ? '<button class="btn soft" style="margin-top:10px" data-act="sample">Só quero ver com dados de exemplo</button>' : `
-  <div class="card" id="acct"><h3>Sua conta</h3>${window.Cloud?.user
-    ? `<p>Conectado como <b>${esc(Cloud.user.email)}</b>. Seu progresso é salvo automaticamente na sua conta e volta quando você entrar em outro celular.</p><button type="button" class="btn soft small" data-act="logout">Sair da conta</button>`
-    : `<p class="muted">Entre com o Google ou com e-mail e senha para salvar seu progresso e não perder nada se trocar ou formatar o celular. É opcional.</p><button type="button" class="btn soft google" data-act="login">Entrar ou criar conta</button>`}</div>
-  <div class="card"><h3>Backup</h3><p class="muted">Exporte um arquivo JSON para guardar ou levar para outro aparelho.</p>
-    <div class="row"><button class="btn soft small" data-act="export">⬇️ Exportar</button><button class="btn soft small" data-act="copy">📋 Copiar</button><label class="btn soft small" style="margin:0;text-align:center;color:var(--text)">⬆️ Importar<input type="file" accept="application/json" id="import" hidden></label></div></div>
-  <div class="card"><h3>Ajude o Chama</h3>
-    <p class="muted">O Chama é gratuito e feito com carinho. Sua opinião ajuda muito.</p>
-    <p class="label">Como está sendo para você?</p><div class="stars" role="group" aria-label="Avaliar de 1 a 5 estrelas">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-act="rate" data-v="${n}" aria-label="${n} ${n === 1 ? 'estrela' : 'estrelas'}" class="${n <= (S.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div>
-    <div class="row" style="margin-top:12px"><button type="button" class="btn soft small" data-act="bug">🐞 Relatar um problema</button><button type="button" class="btn soft small" data-act="pix">💛 Contribuir com Pix</button></div></div>
-  ${S.others?.length ? `<div class="card"><h3>Vício atual: ${esc(M().name)}</h3><p class="muted">Os ajustes acima valem só para ele. Troque de vício no topo da tela inicial.</p><button class="btn soft small" data-act="rmhabit">Parar de acompanhar ${esc(M().name)}</button></div>` : ''}
-  <div class="card"><h3>Dados</h3><div class="row"><button class="btn soft small" data-act="sample">Carregar exemplo</button><button class="btn soft small" data-act="reset">Apagar tudo</button></div></div>
-  ${sourcesHTML()}
-  <p class="muted" style="text-align:center">Chama — gratuito e de código aberto (MIT).</p>`}`;
+  ${sec('🎨', 'Aparência', `<div class="seg" role="radiogroup" aria-label="Aparência">${[['claro', '☀️ Claro'], ['escuro', '🌙 Escuro'], ['auto', '⚙️ Automático']].map(([k, t]) => `<button type="button" class="chip ${(S.theme || 'claro') === k ? 'on' : ''}" role="radio" aria-checked="${(S.theme || 'claro') === k}" data-act="theme" data-v="${k}">${t}</button>`).join('')}</div>
+  <p class="muted">Automático segue o modo claro/escuro do celular.</p>`)}
+  ${sec('💾', 'Backup e dados', `<p class="muted">Guarde um arquivo com tudo ou leve para outro aparelho.</p>
+    <div class="row"><button class="btn soft small" data-act="export">⬇️ Exportar</button><button class="btn soft small" data-act="copy">📋 Copiar</button><label class="btn soft small" style="margin:0;text-align:center;color:var(--text)">⬆️ Importar<input type="file" accept="application/json" id="import" hidden></label></div>
+    <div class="row" style="margin-top:10px"><button class="btn soft small" data-act="sample">Ver exemplo</button><button class="btn soft small" data-act="reset">Apagar tudo</button></div>`)}
+  <button type="button" class="btn soft" style="margin-top:14px" data-act="help">💬 Avaliar, sugerir ou contribuir</button>
+  ${sec('📚', 'Fontes', sourcesHTML(false))}
+  <p class="muted" style="text-align:center">Chama — gratuito e de código aberto (MIT).</p>`;
 }
 
 // ---------- Fluxos ----------
@@ -439,7 +437,7 @@ function render() {
   $('#modname').textContent = `${M().icon} ${M().name}`;
   document.querySelectorAll('#tb-icons button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
   window.chamaTabs?.sync();
-  const views = { home: homeView, body: bodyView, triggers: triggersView, history: historyView, awards: awardsView, settings: () => settingsView(false) };
+  const views = { home: homeView, body: bodyView, triggers: triggersView, history: historyView, awards: awardsView, settings: settingsView };
   $('#view').innerHTML = views[tab]();
   updateCounter();
   if (tab === 'home') Fire.mount($('#fire'), L.streakDays(S, Date.now()));
@@ -694,8 +692,9 @@ const GOOGLE_G = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="t
 const AUTH_ERR = {
   'auth/invalid-email': 'Esse e-mail não parece certo.',
   'auth/missing-password': 'Digite a senha.',
-  'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
-  'auth/email-already-in-use': 'Já existe uma conta com esse e-mail. Toque em "Entrar".',
+  'auth/weak-password': 'A senha precisa ter pelo menos 8 caracteres, com letra e número.',
+  'auth/password-does-not-meet-requirements': 'A senha precisa ter pelo menos 8 caracteres, com letra e número.',
+  'auth/email-already-in-use': 'Já existe uma conta com esse e-mail. Toque em "Já tenho conta: entrar".',
   'auth/invalid-credential': 'E-mail ou senha errados.',
   'auth/wrong-password': 'E-mail ou senha errados.',
   'auth/user-not-found': 'Não achei conta com esse e-mail. Toque em "Criar conta".',
@@ -703,17 +702,25 @@ const AUTH_ERR = {
   'auth/network-request-failed': 'Sem internet. Confira a conexão e tente de novo.',
 };
 const authMsg = (e) => AUTH_ERR[e?.code] || 'Não consegui agora. Confira a internet e tente de novo.';
+const EYE = (on) => on ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2.1 3.5 3.5 2.1l18.4 18.4-1.4 1.4-3.2-3.2A11 11 0 0 1 12 20C6.5 20 2.4 16.2 1 12c.6-1.8 1.8-3.6 3.4-5.1L2.1 3.5zm5.7 5.7A5 5 0 0 0 14.8 16l-1.6-1.6a3 3 0 0 1-3.6-3.6L7.8 9.2zM12 4c5.5 0 9.6 3.8 11 8-.5 1.5-1.4 3-2.6 4.2l-2.9-2.9A5 5 0 0 0 10.7 7.5L8.6 5.4C9.7 4.5 10.8 4 12 4z"/></svg>' : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 4c5.5 0 9.6 3.8 11 8-1.4 4.2-5.5 8-11 8S2.4 16.2 1 12c1.4-4.2 5.5-8 11-8zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg>';
+// Regras da senha nova (também valem no Firebase: Authentication → Política de senha)
+const passProblem = (p) => p.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.' : !/[A-Za-zÀ-ÿ]/.test(p) || !/\d/.test(p) ? 'A senha precisa ter pelo menos uma letra e um número.' : '';
+const pwField = (id, label, ac) => `<label for="${id}">${label}</label><div class="pw"><input id="${id}" type="password" autocomplete="${ac}" maxlength="100"><button type="button" class="eye" data-for="${id}" aria-label="Mostrar senha" aria-pressed="false">${EYE(false)}</button></div>`;
 // Tela de login: Google ou e-mail e senha (criar conta / entrar / esqueci a senha)
-function login() {
-  modal(`<div class="login"><h2>Salvar meu progresso</h2>
-    <p class="muted">Entre para não perder nada se trocar ou formatar o celular.</p>
+// Entrar (quem já tem conta: senha uma vez) e Criar conta (janela própria: senha 2 vezes + regras)
+function login(mode = 'in', mail = '') {
+  const up = mode === 'up';
+  modal(`<div class="login"><h2>${up ? 'Criar conta' : 'Salvar meu progresso'}</h2>
+    <p class="muted">${up ? 'Seu progresso fica salvo na sua conta e volta em qualquer celular.' : 'Entre para não perder nada se trocar ou formatar o celular.'}</p>
     <button type="button" class="btn soft google" id="lg-google">${GOOGLE_G} Continuar com Google</button>
     <div class="or"><span>ou com e-mail</span></div>
-    <label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="email" inputmode="email" maxlength="120">
-    <label for="lg-pass">Senha</label><input id="lg-pass" type="password" autocomplete="current-password" minlength="6" maxlength="100">
+    <label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="email" inputmode="email" maxlength="120" value="${esc(mail)}">
+    ${pwField('lg-pass', 'Senha', up ? 'new-password' : 'current-password')}
+    ${up ? `${pwField('lg-pass2', 'Repetir a senha', 'new-password')}<p class="muted" style="margin:2px 0 0">Mínimo 8 caracteres, com letra e número.</p>` : ''}
     <p class="err" id="lg-err" role="alert" aria-live="polite"></p>
-    <div class="row"><button type="button" class="btn soft" id="lg-up">Criar conta</button><button type="button" class="btn primary" id="lg-in">Entrar</button></div>
-    <button type="button" class="link" id="lg-reset">Esqueci a senha</button>
+    <button type="button" class="btn primary" id="lg-go">${up ? 'Criar conta' : 'Entrar'}</button>
+    ${up ? '<button type="button" class="link" id="lg-swap">Já tenho conta: entrar</button>'
+      : '<button type="button" class="link" id="lg-reset">Esqueci a senha</button><button type="button" class="btn soft" id="lg-swap">Não tem conta? Criar conta</button>'}
     <button type="button" class="link" data-act="close">Agora não</button></div>`);
   const err = (m) => { $('#lg-err').textContent = m; }, email = () => $('#lg-email').value.trim(), pass = () => $('#lg-pass').value;
   const run = async (btn, fn) => {
@@ -724,12 +731,25 @@ function login() {
   const g = $('#lg-google'), gHtml = g.innerHTML; g.disabled = true; g.textContent = 'Preparando o login…';
   Cloud.init().then(() => { if (g.isConnected) { g.disabled = false; g.innerHTML = gHtml; } }).catch(() => { if (g.isConnected) { g.disabled = false; g.innerHTML = gHtml; err('Sem internet agora. Confira a conexão e tente de novo.'); } });
   g.onclick = () => run(g, () => Cloud.signIn());
-  $('#lg-in').onclick = (e) => run(e.currentTarget, () => Cloud.signInEmail(email(), pass()));
-  $('#lg-up').onclick = (e) => { if (pass().length < 6) return err(AUTH_ERR['auth/weak-password']); run(e.currentTarget, () => Cloud.signUp(email(), pass())); };
-  $('#lg-reset').onclick = async () => {
+  // Olho: mostra/esconde a senha digitada
+  $('#modal').querySelectorAll('.eye').forEach((b) => b.onclick = () => {
+    const i = $('#' + b.dataset.for), show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; b.innerHTML = EYE(show);
+    b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', show ? 'Esconder senha' : 'Mostrar senha');
+  });
+  $('#lg-go').onclick = (e) => {
+    if (!up) return run(e.currentTarget, () => Cloud.signInEmail(email(), pass()));
+    const bad = passProblem(pass()); if (bad) return err(bad);
+    if (pass() !== $('#lg-pass2').value) return err('As duas senhas não são iguais.');
+    run(e.currentTarget, () => Cloud.signUp(email(), pass()));
+  };
+  $('#lg-swap').onclick = () => login(up ? 'in' : 'up', email()); // leva o e-mail já digitado
+  if (!up) $('#lg-reset').onclick = async () => {
     if (!email()) return err('Digite seu e-mail acima e toque de novo em "Esqueci a senha".');
     try { await Cloud.resetPass(email()); err(''); toast('Se houver conta com esse e-mail, chegou um link para criar uma senha nova.'); } catch (e) { err(authMsg(e)); }
   };
+  // Enter no teclado do celular = botão principal
+  $('#modal').querySelectorAll('input').forEach((i) => i.onkeydown = (e) => { if (e.key === 'Enter') $('#lg-go').click(); });
 }
 // Usa o progresso da conta neste aparelho (sem mandar de volta para a nuvem)
 function useRemote(remote) {
